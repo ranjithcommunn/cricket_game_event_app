@@ -7,24 +7,36 @@ simple events (Up / Down) to all connected Users. Each User has pre-configured a
 that reacts to the matching signal by auto-filling and submitting a game-point entry on a
 saved external site, opened inside the app.
 
-Two roles: **Admin** and **User**.
+Three roles: **Super Admin**, **Admin**, and **User**.
 
 ---
 
 ## 1. Admin Flow
 
-Admin's core job: watch the match and press a button.
+Admin's *only* job: watch the match and press a button. No tabs, no other screen.
 
-- After login, Admin's **Dashboard tab** has two buttons only:
+- After login, Admin sees exactly two buttons:
   - **Up** (Volume Up / signal "1")
   - **Down** (Volume Down / signal "0")
 - Pressing either button instantly broadcasts that signal to all connected Users in real time.
-- Admin does not manage Settings or URLs (those remain User-only) — but does have a second
-  **Analytics tab** (added after initial build) showing:
-  - All registered Users with live online/offline status
-  - A merged activity feed: logins, settings changes, URL added/deleted, and signal broadcasts
+- Admin does not manage Settings, URLs, or Analytics — those belong to User and Super Admin
+  respectively. (Analytics briefly lived under Admin during initial build, then was split out
+  into its own Super Admin role per product decision — see §1a.)
 
 **Trigger:** Admin button press → broadcast event (`up` / `down`) → all connected Users.
+
+---
+
+## 1a. Super Admin Flow
+
+Separate login, separate role, single screen — analytics only:
+
+- All registered Users with live online/offline status
+- A merged activity feed: logins, settings changes, URL added/deleted, and signal broadcasts
+
+Super Admin **cannot** trigger Up/Down signals — that stays exclusive to the Admin role, enforced
+server-side (`requireRole('ADMIN')` for the signal endpoints/socket events, `requireRole('SUPER_ADMIN')`
+for the analytics endpoints). Two separate concerns, two separate accounts.
 
 ---
 

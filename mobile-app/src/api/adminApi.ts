@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../config/api';
+import { UserRole } from '../types';
 
 export interface AdminUser {
   id: string;
   name: string;
   username: string;
-  role: 'ADMIN' | 'USER';
+  role: UserRole;
   status: 'active' | 'inactive';
   createdAt: string;
   isOnline: boolean;

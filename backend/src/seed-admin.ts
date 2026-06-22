@@ -6,6 +6,7 @@ import mongoose from 'mongoose';
 const SALT_ROUNDS = 10;
 
 const seedUsers = [
+  { name: 'Super Admin', username: 'superadmin', password: 'SuperAdmin@123', role: 'SUPER_ADMIN' as const },
   { name: 'Admin User', username: 'admin', password: 'Admin@123', role: 'ADMIN' as const },
   { name: 'Test User One', username: 'testuser1', password: 'User@123', role: 'USER' as const },
   { name: 'Test User Two', username: 'testuser2', password: 'User@123', role: 'USER' as const },

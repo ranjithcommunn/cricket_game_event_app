@@ -11,12 +11,17 @@ Full spec: [PRODUCT_REQUIREMENTS.md](./PRODUCT_REQUIREMENTS.md) · Architecture:
 
 ### Admin
 
-- **Dashboard tab** — exactly two buttons, **Up** and **Down**. Pressing one instantly broadcasts
-  that signal to every connected User in real time. On Android, the physical volume buttons also
-  trigger Up/Down (requires the custom dev client — see [Mobile App](#mobile-app) below); iOS is
-  on-screen-buttons only, since Apple blocks generic hardware volume-key capture.
-- **Analytics tab** — all registered Users with live online/offline status, plus a merged
-  activity feed (logins, settings changes, URL added/deleted, signal broadcasts).
+Single screen, exactly two buttons — **Up** and **Down**. Pressing one instantly broadcasts that
+signal to every connected User in real time. On Android, the physical volume buttons also trigger
+Up/Down (requires the custom dev client — see [Mobile App](#mobile-app) below); iOS is
+on-screen-buttons only, since Apple blocks generic hardware volume-key capture. No other screen,
+no Settings/URL/Analytics access.
+
+### Super Admin
+
+Separate login, separate role, single screen — analytics only: all registered Users with live
+online/offline status, plus a merged activity feed (logins, settings changes, URL added/deleted,
+signal broadcasts). Cannot trigger Up/Down signals — that stays exclusive to Admin.
 
 ### User
 
@@ -95,7 +100,8 @@ mobile-app/
 cd backend
 npm install
 cp .env.example .env   # fill in MONGODB_URI, JWT_ACCESS_SECRET, JWT_REFRESH_SECRET
-npm run seed:admin     # creates admin / Admin@123, testuser1 & testuser2 / User@123
+npm run seed:admin     # creates superadmin / SuperAdmin@123, admin / Admin@123,
+                        # and testuser1 & testuser2 / User@123
 npm run dev            # starts on PORT from .env (default 9000)
 ```
 

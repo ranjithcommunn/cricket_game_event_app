@@ -4,11 +4,6 @@ export type AuthStackParamList = {
   Login: undefined;
 };
 
-export type AdminTabParamList = {
-  DashboardTab: undefined;
-  AnalyticsTab: undefined;
-};
-
 export type HomeStackParamList = {
   Home: undefined;
   TypeUrlList: { type: TypeKey; label: string };

@@ -3,7 +3,8 @@ import { View, ActivityIndicator, StyleSheet } from 'react-native';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { restoreSession } from '../store/authSlice';
 import LoginScreen from '../screens/LoginScreen';
-import AdminTabNavigator from './AdminTabNavigator';
+import AdminDashboardScreen from '../screens/admin/AdminDashboardScreen';
+import SuperAdminScreen from '../screens/superadmin/SuperAdminScreen';
 import UserTabNavigator from './UserTabNavigator';
 import { colors } from '../theme/tokens';
 
@@ -27,7 +28,9 @@ const RootNavigator: React.FC = () => {
     return <LoginScreen />;
   }
 
-  return user.role === 'ADMIN' ? <AdminTabNavigator /> : <UserTabNavigator />;
+  if (user.role === 'SUPER_ADMIN') return <SuperAdminScreen />;
+  if (user.role === 'ADMIN') return <AdminDashboardScreen />;
+  return <UserTabNavigator />;
 };
 
 const styles = StyleSheet.create({

@@ -1,5 +1,5 @@
 import bcrypt from 'bcryptjs';
-import { UserModel } from '../users/user.model';
+import { UserModel, UserRole } from '../users/user.model';
 import { AppError } from '../utils/AppError';
 import { signAccessToken, signRefreshToken, verifyRefreshToken } from './jwt';
 import { logActivity } from '../logs/activityLog.service';
@@ -11,7 +11,7 @@ export interface TokenPair {
   refreshToken: string;
 }
 
-const issueTokenPair = async (userId: string, role: 'ADMIN' | 'USER'): Promise<TokenPair> => {
+const issueTokenPair = async (userId: string, role: UserRole): Promise<TokenPair> => {
   const accessToken = signAccessToken(userId, role);
   const refreshToken = signRefreshToken(userId);
   const refreshTokenHash = await bcrypt.hash(refreshToken, REFRESH_HASH_ROUNDS);
