@@ -14,7 +14,7 @@ const OVERRIDE_METHOD = `
     if (event.action == KeyEvent.ACTION_DOWN &&
         (event.keyCode == KeyEvent.KEYCODE_VOLUME_UP || event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN)) {
       val direction = if (event.keyCode == KeyEvent.KEYCODE_VOLUME_UP) "up" else "down"
-      val reactContext = reactDelegate.reactHost?.currentReactContext as? ReactContext
+      val reactContext = reactDelegate?.reactHost?.currentReactContext as? ReactContext
       reactContext
         ?.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
         ?.emit("VolumeButtonPressed", direction)
