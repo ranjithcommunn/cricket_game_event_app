@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { Animated, PanResponder, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Text } from 'react-native-paper';
 import { useAppSelector } from '../store/hooks';
+import { colors, radius, spacing, shadow } from '../theme/tokens';
 
 type Quality = 'GOOD' | 'OK' | 'POOR' | 'VERY POOR' | 'OFFLINE';
 
@@ -14,11 +15,11 @@ const getQuality = (isConnected: boolean, latencyMs: number | null): Quality => 
 };
 
 const QUALITY_COLOR: Record<Quality, string> = {
-  GOOD: '#4cd6c0',
+  GOOD: colors.accent,
   OK: '#a8e063',
-  POOR: '#f3a712',
-  'VERY POOR': '#e63946',
-  OFFLINE: '#666',
+  POOR: colors.warning,
+  'VERY POOR': colors.down,
+  OFFLINE: colors.textMuted,
 };
 
 /**
@@ -73,49 +74,53 @@ const FloatingNetworkWidget: React.FC = () => {
 const styles = StyleSheet.create({
   card: {
     position: 'absolute',
-    width: 140,
-    backgroundColor: 'rgba(26,26,46,0.95)',
-    borderRadius: 14,
-    padding: 12,
+    width: 144,
+    backgroundColor: colors.surfaceRaised,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.md,
     alignItems: 'center',
-    elevation: 6,
     zIndex: 999,
+    ...shadow.card,
   },
   title: {
-    color: '#888',
+    color: colors.textMuted,
     fontSize: 10,
-    letterSpacing: 1,
+    letterSpacing: 1.2,
+    fontWeight: '700',
   },
   value: {
     fontSize: 22,
-    fontWeight: 'bold',
-    marginTop: 4,
+    fontWeight: '800',
+    marginTop: spacing.xs,
   },
   quality: {
     fontSize: 11,
-    fontWeight: '600',
+    fontWeight: '700',
     marginTop: 2,
-    marginBottom: 8,
+    marginBottom: spacing.sm,
   },
   stopButton: {
-    backgroundColor: 'rgba(255,255,255,0.1)',
-    borderRadius: 8,
-    paddingVertical: 4,
-    paddingHorizontal: 10,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderRadius: radius.sm,
+    paddingVertical: spacing.xs,
+    paddingHorizontal: spacing.md,
   },
   stopButtonText: {
-    color: '#4cd6c0',
+    color: colors.accent,
     fontSize: 10,
-    fontWeight: '600',
+    fontWeight: '700',
   },
   dot: {
     position: 'absolute',
     zIndex: 999,
   },
   dotInner: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    ...shadow.card,
   },
 });
 

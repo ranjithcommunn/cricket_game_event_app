@@ -5,6 +5,7 @@ import { restoreSession } from '../store/authSlice';
 import LoginScreen from '../screens/LoginScreen';
 import AdminTabNavigator from './AdminTabNavigator';
 import UserTabNavigator from './UserTabNavigator';
+import { colors } from '../theme/tokens';
 
 const RootNavigator: React.FC = () => {
   const dispatch = useAppDispatch();
@@ -30,7 +31,7 @@ const RootNavigator: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
-  center: { flex: 1, backgroundColor: '#0d0d1a', justifyContent: 'center' },
+  center: { flex: 1, backgroundColor: colors.background, justifyContent: 'center' },
 });
 
 export default RootNavigator;

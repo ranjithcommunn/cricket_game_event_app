@@ -11,6 +11,8 @@ import { queryClient } from './src/api/queryClient';
 import { setOnAuthFailure } from './src/config/api';
 import { forceLogout } from './src/store/authSlice';
 import RootNavigator from './src/navigation/RootNavigator';
+import { paperTheme } from './src/theme/paperTheme';
+import { colors } from './src/theme/tokens';
 
 export default function App() {
   useEffect(() => {
@@ -22,8 +24,8 @@ export default function App() {
       <SafeAreaProvider>
         <ReduxProvider store={store}>
           <QueryClientProvider client={queryClient}>
-            <PaperProvider>
-              <StatusBar style="light" backgroundColor="#1a1a2e" translucent={false} />
+            <PaperProvider theme={paperTheme}>
+              <StatusBar style="light" backgroundColor={colors.surface} translucent={false} />
               <NavigationContainer>
                 <RootNavigator />
               </NavigationContainer>

@@ -10,10 +10,11 @@ import { useSocket } from '../hooks/useSocket';
 import SignalAutomationProvider from '../providers/SignalAutomationProvider';
 import FloatingNetworkWidget from '../components/FloatingNetworkWidget';
 import LogoutButton from '../components/LogoutButton';
+import { colors } from '../theme/tokens';
 
 const Tab = createBottomTabNavigator<UserTabParamList>();
 
-const headerStyle = { backgroundColor: '#1a1a2e' };
+const headerStyle = { backgroundColor: colors.surface };
 
 const UserTabNavigator: React.FC = () => {
   // Keep the socket connected for the whole User session, not just while a
@@ -27,9 +28,9 @@ const UserTabNavigator: React.FC = () => {
         <Tab.Navigator
           screenOptions={{
             headerShown: false,
-            tabBarStyle: { backgroundColor: '#1a1a2e' },
-            tabBarActiveTintColor: '#4cd6c0',
-            tabBarInactiveTintColor: '#888',
+            tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.border },
+            tabBarActiveTintColor: colors.accent,
+            tabBarInactiveTintColor: colors.textMuted,
           }}
         >
           <Tab.Screen
@@ -47,7 +48,7 @@ const UserTabNavigator: React.FC = () => {
               title: 'Settings',
               headerShown: true,
               headerStyle,
-              headerTintColor: '#fff',
+              headerTintColor: colors.textPrimary,
               headerRight: () => <LogoutButton />,
               tabBarIcon: ({ color, size }) => <MaterialCommunityIcons name="cog" color={color} size={size} />,
             }}
@@ -59,7 +60,7 @@ const UserTabNavigator: React.FC = () => {
               title: 'Add URL',
               headerShown: true,
               headerStyle,
-              headerTintColor: '#fff',
+              headerTintColor: colors.textPrimary,
               headerRight: () => <LogoutButton />,
               tabBarIcon: ({ color, size }) => <MaterialCommunityIcons name="link-plus" color={color} size={size} />,
             }}

@@ -5,14 +5,15 @@ import HomeScreen from '../screens/user/HomeScreen';
 import TypeUrlListScreen from '../screens/user/TypeUrlListScreen';
 import WebViewScreen from '../screens/user/WebViewScreen';
 import LogoutButton from '../components/LogoutButton';
+import { colors } from '../theme/tokens';
 
 const Stack = createNativeStackNavigator<HomeStackParamList>();
 
 const HomeStackNavigator: React.FC = () => (
   <Stack.Navigator
     screenOptions={{
-      headerStyle: { backgroundColor: '#1a1a2e' },
-      headerTintColor: '#fff',
+      headerStyle: { backgroundColor: colors.surface },
+      headerTintColor: colors.textPrimary,
     }}
   >
     <Stack.Screen

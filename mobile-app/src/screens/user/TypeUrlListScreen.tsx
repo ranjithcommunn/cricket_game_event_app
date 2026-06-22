@@ -1,9 +1,11 @@
 import React from 'react';
 import { View, StyleSheet, FlatList, TouchableOpacity } from 'react-native';
 import { Text, ActivityIndicator } from 'react-native-paper';
+import { LinearGradient } from 'expo-linear-gradient';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { HomeStackParamList } from '../../navigation/types';
 import { useUrlsQuery } from '../../api/urlsApi';
+import { colors, gradients, radius, spacing, typography, shadow } from '../../theme/tokens';
 
 type Props = NativeStackScreenProps<HomeStackParamList, 'TypeUrlList'>;
 
@@ -15,14 +17,14 @@ const TypeUrlListScreen: React.FC<Props> = ({ route, navigation }) => {
 
   if (isLoading) {
     return (
-      <View style={styles.center}>
+      <LinearGradient colors={gradients.background} style={styles.center}>
         <ActivityIndicator />
-      </View>
+      </LinearGradient>
     );
   }
 
   return (
-    <View style={styles.container}>
+    <LinearGradient colors={gradients.background} style={styles.container}>
       <Text style={styles.heading}>{label} — Saved URLs</Text>
 
       {filtered.length === 0 ? (
@@ -31,8 +33,10 @@ const TypeUrlListScreen: React.FC<Props> = ({ route, navigation }) => {
         <FlatList
           data={filtered}
           keyExtractor={(item) => item._id}
+          contentContainerStyle={styles.listContent}
           renderItem={({ item }) => (
             <TouchableOpacity
+              activeOpacity={0.8}
               style={styles.urlCard}
               onPress={() => navigation.navigate('WebViewScreen', { type: item.type, url: item.url })}
             >
@@ -41,22 +45,26 @@ const TypeUrlListScreen: React.FC<Props> = ({ route, navigation }) => {
           )}
         />
       )}
-    </View>
+    </LinearGradient>
   );
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0d0d1a', padding: 16 },
-  center: { flex: 1, backgroundColor: '#0d0d1a', justifyContent: 'center' },
-  heading: { color: '#fff', fontSize: 18, fontWeight: 'bold', marginBottom: 16 },
-  empty: { color: '#aaa', textAlign: 'center', marginTop: 40 },
+  container: { flex: 1, padding: spacing.lg },
+  center: { flex: 1, justifyContent: 'center' },
+  heading: { ...typography.title, fontSize: 17, marginBottom: spacing.lg },
+  empty: { color: colors.textMuted, textAlign: 'center', marginTop: spacing.xxxl },
+  listContent: { paddingBottom: spacing.xxl },
   urlCard: {
-    backgroundColor: '#1a1a2e',
-    borderRadius: 10,
-    padding: 14,
-    marginBottom: 10,
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.lg,
+    marginBottom: spacing.sm,
+    ...shadow.card,
   },
-  urlText: { color: '#fff' },
+  urlText: { color: colors.textPrimary },
 });
 
 export default TypeUrlListScreen;

@@ -1,8 +1,10 @@
 import React, { useRef, useState } from 'react';
-import { View, StyleSheet, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
-import { Text, TextInput, Button, Avatar } from 'react-native-paper';
+import { View, StyleSheet, KeyboardAvoidingView, Platform, ScrollView, TouchableOpacity } from 'react-native';
+import { Text, TextInput, ActivityIndicator } from 'react-native-paper';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { login } from '../store/authSlice';
+import { colors, gradients, radius, spacing, typography, shadow } from '../theme/tokens';
 
 const LoginScreen: React.FC = () => {
   const dispatch = useAppDispatch();
@@ -23,117 +25,141 @@ const LoginScreen: React.FC = () => {
   };
 
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
-      <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
-        <Avatar.Icon icon="cricket" size={72} style={styles.avatar} color="#fff" />
-        <Text style={styles.title}>Cricket Signal</Text>
-        <Text style={styles.subtitle}>Sign in to continue</Text>
+    <LinearGradient colors={gradients.background} style={styles.container}>
+      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+          <View style={styles.logoCircle}>
+            <Text style={styles.logoEmoji}>🏏</Text>
+          </View>
+          <Text style={styles.title}>Cricket Signal</Text>
+          <Text style={styles.subtitle}>Sign in to continue</Text>
 
-        <View style={styles.card}>
-          <TextInput
-            label="Username"
-            mode="outlined"
-            autoCapitalize="none"
-            autoCorrect={false}
-            autoComplete="username"
-            textContentType="username"
-            returnKeyType="next"
-            value={username}
-            onChangeText={setUsername}
-            onSubmitEditing={() => passwordRef.current?.focus()}
-            style={styles.input}
-            left={<TextInput.Icon icon="account" />}
-          />
-          <TextInput
-            ref={passwordRef}
-            label="Password"
-            mode="outlined"
-            secureTextEntry={!showPassword}
-            autoCapitalize="none"
-            autoCorrect={false}
-            autoComplete="password"
-            textContentType="password"
-            returnKeyType="go"
-            value={password}
-            onChangeText={setPassword}
-            onSubmitEditing={handleLogin}
-            style={styles.input}
-            left={<TextInput.Icon icon="lock" />}
-            right={
-              <TextInput.Icon
-                icon={showPassword ? 'eye-off' : 'eye'}
-                onPress={() => setShowPassword((prev) => !prev)}
-              />
-            }
-          />
+          <View style={styles.card}>
+            <TextInput
+              label="Username"
+              mode="outlined"
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoComplete="username"
+              textContentType="username"
+              returnKeyType="next"
+              value={username}
+              onChangeText={setUsername}
+              onSubmitEditing={() => passwordRef.current?.focus()}
+              style={styles.input}
+              outlineStyle={styles.inputOutline}
+              left={<TextInput.Icon icon="account" />}
+            />
+            <TextInput
+              ref={passwordRef}
+              label="Password"
+              mode="outlined"
+              secureTextEntry={!showPassword}
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoComplete="password"
+              textContentType="password"
+              returnKeyType="go"
+              value={password}
+              onChangeText={setPassword}
+              onSubmitEditing={handleLogin}
+              style={styles.input}
+              outlineStyle={styles.inputOutline}
+              left={<TextInput.Icon icon="lock" />}
+              right={
+                <TextInput.Icon
+                  icon={showPassword ? 'eye-off' : 'eye'}
+                  onPress={() => setShowPassword((prev) => !prev)}
+                />
+              }
+            />
 
-          {error ? <Text style={styles.error}>{error}</Text> : null}
+            {error ? <Text style={styles.error}>{error}</Text> : null}
 
-          <Button
-            mode="contained"
-            onPress={handleLogin}
-            loading={isLoading}
-            disabled={isLoading}
-            style={styles.button}
-            contentStyle={styles.buttonContent}
-          >
-            Login
-          </Button>
-        </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+            <TouchableOpacity
+              onPress={handleLogin}
+              disabled={isLoading}
+              activeOpacity={0.85}
+              style={styles.buttonWrapper}
+            >
+              <LinearGradient colors={gradients.accent} style={styles.button}>
+                {isLoading ? (
+                  <ActivityIndicator color={colors.textPrimary} />
+                ) : (
+                  <Text style={styles.buttonText}>LOGIN</Text>
+                )}
+              </LinearGradient>
+            </TouchableOpacity>
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </LinearGradient>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#0d0d1a',
-  },
+  container: { flex: 1 },
+  flex: { flex: 1 },
   scrollContent: {
     flexGrow: 1,
     justifyContent: 'center',
-    padding: 24,
+    padding: spacing.xxl,
   },
-  avatar: {
+  logoCircle: {
     alignSelf: 'center',
-    backgroundColor: '#2a9d8f',
-    marginBottom: 16,
+    width: 84,
+    height: 84,
+    borderRadius: 42,
+    backgroundColor: colors.surfaceRaised,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: spacing.lg,
+    ...shadow.card,
   },
-  title: {
-    fontSize: 28,
-    fontWeight: 'bold',
-    color: '#fff',
-    textAlign: 'center',
-  },
+  logoEmoji: { fontSize: 40 },
+  title: { ...typography.display, textAlign: 'center' },
   subtitle: {
-    fontSize: 14,
-    color: '#aaa',
+    ...typography.body,
     textAlign: 'center',
-    marginBottom: 24,
+    marginTop: spacing.xs,
+    marginBottom: spacing.xxl,
   },
   card: {
-    backgroundColor: '#1a1a2e',
-    borderRadius: 16,
-    padding: 24,
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.xxl,
+    ...shadow.card,
   },
   input: {
-    marginBottom: 16,
+    marginBottom: spacing.lg,
+    backgroundColor: colors.surfaceRaised,
+  },
+  inputOutline: {
+    borderRadius: radius.sm,
+    borderColor: colors.border,
+  },
+  buttonWrapper: {
+    marginTop: spacing.sm,
+    borderRadius: radius.md,
+    overflow: 'hidden',
   },
   button: {
-    marginTop: 8,
-    borderRadius: 8,
+    paddingVertical: spacing.lg,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  buttonContent: {
-    paddingVertical: 6,
+  buttonText: {
+    color: colors.textPrimary,
+    fontWeight: '700',
+    fontSize: 16,
+    letterSpacing: 1,
   },
   error: {
-    color: '#ff6b6b',
+    color: colors.danger,
     textAlign: 'center',
-    marginBottom: 12,
+    marginBottom: spacing.md,
   },
 });
 

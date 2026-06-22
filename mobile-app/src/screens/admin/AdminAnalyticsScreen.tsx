@@ -1,7 +1,9 @@
 import React from 'react';
 import { View, StyleSheet, SectionList } from 'react-native';
 import { Text, ActivityIndicator } from 'react-native-paper';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useAdminLogsQuery, useAdminUsersQuery, AdminUser, AdminLogEntry } from '../../api/adminApi';
+import { colors, gradients, radius, spacing, typography, shadow } from '../../theme/tokens';
 
 type Row =
   | { kind: 'user'; data: AdminUser }
@@ -13,9 +15,9 @@ const AdminAnalyticsScreen: React.FC = () => {
 
   if (usersLoading || logsLoading) {
     return (
-      <View style={styles.center}>
+      <LinearGradient colors={gradients.background} style={styles.center}>
         <ActivityIndicator />
-      </View>
+      </LinearGradient>
     );
   }
 
@@ -31,7 +33,7 @@ const AdminAnalyticsScreen: React.FC = () => {
   ];
 
   return (
-    <View style={styles.container}>
+    <LinearGradient colors={gradients.background} style={styles.container}>
       <SectionList
         sections={sections}
         keyExtractor={(item, index) =>
@@ -41,7 +43,7 @@ const AdminAnalyticsScreen: React.FC = () => {
         renderItem={({ item }) =>
           item.kind === 'user' ? (
             <View style={styles.row}>
-              <Text style={[styles.dot, item.data.isOnline ? styles.dotOnline : styles.dotOffline]}>●</Text>
+              <View style={[styles.dot, item.data.isOnline ? styles.dotOnline : styles.dotOffline]} />
               <View style={styles.rowBody}>
                 <Text style={styles.rowTitle}>
                   {item.data.name} ({item.data.username})
@@ -63,36 +65,38 @@ const AdminAnalyticsScreen: React.FC = () => {
           )
         }
         contentContainerStyle={styles.listContent}
+        stickySectionHeadersEnabled={false}
       />
-    </View>
+    </LinearGradient>
   );
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0d0d1a' },
-  center: { flex: 1, backgroundColor: '#0d0d1a', justifyContent: 'center' },
-  listContent: { padding: 12 },
+  container: { flex: 1 },
+  center: { flex: 1, justifyContent: 'center' },
+  listContent: { padding: spacing.lg, paddingBottom: spacing.xxxl },
   sectionHeader: {
-    color: '#fff',
-    fontWeight: 'bold',
-    fontSize: 16,
-    backgroundColor: '#0d0d1a',
-    paddingVertical: 8,
+    ...typography.title,
+    fontSize: 15,
+    paddingVertical: spacing.sm,
   },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#1a1a2e',
-    borderRadius: 10,
-    padding: 12,
-    marginBottom: 8,
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.lg,
+    marginBottom: spacing.sm,
+    ...shadow.card,
   },
-  dot: { fontSize: 14, marginRight: 10 },
-  dotOnline: { color: '#4cd6c0' },
-  dotOffline: { color: '#555' },
+  dot: { width: 9, height: 9, borderRadius: 5, marginRight: spacing.md },
+  dotOnline: { backgroundColor: colors.accent },
+  dotOffline: { backgroundColor: colors.textMuted },
   rowBody: { flex: 1 },
-  rowTitle: { color: '#fff', fontWeight: 'bold' },
-  rowSub: { color: '#999', fontSize: 12, marginTop: 2 },
+  rowTitle: { color: colors.textPrimary, fontWeight: '700' },
+  rowSub: { color: colors.textSecondary, fontSize: 12, marginTop: 2 },
 });
 
 export default AdminAnalyticsScreen;

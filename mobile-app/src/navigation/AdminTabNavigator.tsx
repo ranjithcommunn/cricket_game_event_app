@@ -4,6 +4,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { AdminTabParamList } from './types';
 import AdminDashboardScreen from '../screens/admin/AdminDashboardScreen';
 import AdminAnalyticsScreen from '../screens/admin/AdminAnalyticsScreen';
+import { colors } from '../theme/tokens';
 
 const Tab = createBottomTabNavigator<AdminTabParamList>();
 
@@ -11,9 +12,9 @@ const AdminTabNavigator: React.FC = () => (
   <Tab.Navigator
     screenOptions={{
       headerShown: false,
-      tabBarStyle: { backgroundColor: '#1a1a2e' },
-      tabBarActiveTintColor: '#4cd6c0',
-      tabBarInactiveTintColor: '#888',
+      tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.border },
+      tabBarActiveTintColor: colors.accent,
+      tabBarInactiveTintColor: colors.textMuted,
     }}
   >
     <Tab.Screen
@@ -32,8 +33,8 @@ const AdminTabNavigator: React.FC = () => (
       options={{
         title: 'Analytics',
         headerShown: true,
-        headerStyle: { backgroundColor: '#1a1a2e' },
-        headerTintColor: '#fff',
+        headerStyle: { backgroundColor: colors.surface },
+        headerTintColor: colors.textPrimary,
         tabBarIcon: ({ color, size }) => (
           <MaterialCommunityIcons name="chart-line" color={color} size={size} />
         ),

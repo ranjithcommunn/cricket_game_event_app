@@ -1,12 +1,14 @@
 import React, { useCallback } from 'react';
 import { View, StyleSheet, TouchableOpacity, Platform } from 'react-native';
 import { Text } from 'react-native-paper';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppSelector } from '../../store/hooks';
 import { useSocket } from '../../hooks/useSocket';
 import { useVolumeButtons } from '../../hooks/useVolumeButtons';
 import LogoutButton from '../../components/LogoutButton';
 import { Direction } from '../../types';
+import { colors, gradients, radius, spacing, typography, shadow } from '../../theme/tokens';
 
 const AdminDashboardScreen: React.FC = () => {
   const user = useAppSelector((state) => state.auth.user);
@@ -18,7 +20,7 @@ const AdminDashboardScreen: React.FC = () => {
   useVolumeButtons(handleVolumeButton);
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top + 12 }]}>
+    <LinearGradient colors={gradients.background} style={[styles.container, { paddingTop: insets.top + spacing.lg }]}>
       <View style={styles.header}>
         <View>
           <Text style={styles.title}>Admin Panel</Text>
@@ -27,26 +29,25 @@ const AdminDashboardScreen: React.FC = () => {
         <LogoutButton />
       </View>
 
-      <Text style={styles.status}>
-        Status: {isConnected ? '🟢 Connected' : '🔴 Disconnected'}
-      </Text>
+      <View style={styles.statusPill}>
+        <View style={[styles.statusDot, { backgroundColor: isConnected ? colors.up : colors.down }]} />
+        <Text style={styles.statusText}>{isConnected ? 'Connected' : 'Disconnected'}</Text>
+      </View>
 
       <View style={styles.centerArea}>
         <View style={styles.buttonRow}>
-          <TouchableOpacity
-            style={[styles.signalButton, styles.downButton]}
-            onPress={() => emitSignal('down')}
-          >
-            <Text style={styles.signalLabel}>DOWN</Text>
-            <Text style={styles.signalValue}>0</Text>
+          <TouchableOpacity activeOpacity={0.85} style={styles.signalButtonWrapper} onPress={() => emitSignal('down')}>
+            <LinearGradient colors={gradients.down} style={styles.signalButton}>
+              <Text style={styles.signalLabel}>DOWN</Text>
+              <Text style={styles.signalValue}>0</Text>
+            </LinearGradient>
           </TouchableOpacity>
 
-          <TouchableOpacity
-            style={[styles.signalButton, styles.upButton]}
-            onPress={() => emitSignal('up')}
-          >
-            <Text style={styles.signalLabel}>UP</Text>
-            <Text style={styles.signalValue}>1</Text>
+          <TouchableOpacity activeOpacity={0.85} style={styles.signalButtonWrapper} onPress={() => emitSignal('up')}>
+            <LinearGradient colors={gradients.up} style={styles.signalButton}>
+              <Text style={styles.signalLabel}>UP</Text>
+              <Text style={styles.signalValue}>1</Text>
+            </LinearGradient>
           </TouchableOpacity>
         </View>
 
@@ -54,71 +55,74 @@ const AdminDashboardScreen: React.FC = () => {
           <Text style={styles.hint}>Physical volume buttons also trigger Up/Down</Text>
         )}
       </View>
-    </View>
+    </LinearGradient>
   );
 };
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0d0d1a',
-    paddingHorizontal: 20,
+    paddingHorizontal: spacing.xl,
   },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
   },
-  title: {
-    fontSize: 22,
-    fontWeight: 'bold',
-    color: '#fff',
+  title: { ...typography.title },
+  subtitle: { ...typography.body, marginTop: 2 },
+  statusPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'center',
+    backgroundColor: colors.surface,
+    borderRadius: radius.pill,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    marginTop: spacing.lg,
   },
-  subtitle: {
-    fontSize: 14,
-    color: '#aaa',
+  statusDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    marginRight: spacing.sm,
   },
-  status: {
-    color: '#aaa',
-    textAlign: 'center',
-    marginVertical: 16,
-  },
+  statusText: { ...typography.body, color: colors.textPrimary, fontSize: 13 },
   centerArea: {
     flex: 1,
     justifyContent: 'center',
   },
   buttonRow: {
     flexDirection: 'row',
-    gap: 16,
+    gap: spacing.lg,
+  },
+  signalButtonWrapper: {
+    flex: 1,
+    borderRadius: radius.lg,
+    overflow: 'hidden',
+    ...shadow.card,
   },
   signalButton: {
-    flex: 1,
-    height: 140,
-    borderRadius: 16,
+    height: 150,
     justifyContent: 'center',
     alignItems: 'center',
-  },
-  downButton: {
-    backgroundColor: '#e63946',
-  },
-  upButton: {
-    backgroundColor: '#2a9d8f',
   },
   signalLabel: {
     color: 'rgba(255,255,255,0.85)',
     fontSize: 14,
-    fontWeight: '600',
-    marginBottom: 6,
+    fontWeight: '700',
+    letterSpacing: 1,
+    marginBottom: spacing.sm,
   },
   signalValue: {
-    color: '#fff',
-    fontSize: 40,
-    fontWeight: 'bold',
+    color: colors.textPrimary,
+    fontSize: 44,
+    fontWeight: '800',
   },
   hint: {
-    color: '#666',
+    color: colors.textMuted,
     textAlign: 'center',
-    marginTop: 16,
+    marginTop: spacing.xl,
     fontSize: 12,
   },
 });
