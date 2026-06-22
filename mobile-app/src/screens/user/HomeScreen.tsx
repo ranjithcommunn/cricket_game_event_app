@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, StyleSheet, FlatList, TouchableOpacity } from 'react-native';
 import { Text } from 'react-native-paper';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -8,14 +8,24 @@ import { useAppSelector } from '../../store/hooks';
 
 type Props = NativeStackScreenProps<HomeStackParamList, 'Home'>;
 
+const STALE_AFTER_MS = 60_000;
+
 const HomeScreen: React.FC<Props> = ({ navigation }) => {
   const { isConnected, lastSignal } = useAppSelector((state) => state.signal);
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const interval = setInterval(() => setNow(Date.now()), 5000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const isStale = !lastSignal || now - new Date(lastSignal.timestamp).getTime() > STALE_AFTER_MS;
 
   return (
     <View style={styles.container}>
       <View style={styles.liveSignalCard}>
         <Text style={styles.liveSignalLabel}>LIVE SIGNAL</Text>
-        {lastSignal ? (
+        {lastSignal && !isStale ? (
           <Text style={styles.liveSignalValue}>
             {lastSignal.signal.toUpperCase()} at {new Date(lastSignal.timestamp).toLocaleTimeString()}
           </Text>
