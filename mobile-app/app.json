@@ -29,7 +29,12 @@
         "android.permission.INTERNET",
         "android.permission.ACCESS_NETWORK_STATE",
         "android.permission.WAKE_LOCK"
-      ]
+      ],
+      "androidStatusBar": {
+        "barStyle": "light-content",
+        "backgroundColor": "#1a1a2e",
+        "translucent": false
+      }
     },
     "web": {
       "favicon": "./assets/favicon.png"

@@ -23,7 +23,7 @@ export default function App() {
         <ReduxProvider store={store}>
           <QueryClientProvider client={queryClient}>
             <PaperProvider>
-              <StatusBar style="light" />
+              <StatusBar style="light" backgroundColor="#1a1a2e" translucent={false} />
               <NavigationContainer>
                 <RootNavigator />
               </NavigationContainer>
