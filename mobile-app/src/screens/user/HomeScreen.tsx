@@ -13,16 +13,16 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
 
   return (
     <View style={styles.container}>
-      <View style={styles.statusBar}>
-        <Text style={styles.statusText}>{isConnected ? '🟢 Connected' : '🔴 Disconnected'}</Text>
+      <View style={styles.liveSignalCard}>
+        <Text style={styles.liveSignalLabel}>LIVE SIGNAL</Text>
         {lastSignal ? (
-          <Text style={styles.statusText}>
-            Last signal: {lastSignal.signal.toUpperCase()} at{' '}
-            {new Date(lastSignal.timestamp).toLocaleTimeString()}
+          <Text style={styles.liveSignalValue}>
+            {lastSignal.signal.toUpperCase()} at {new Date(lastSignal.timestamp).toLocaleTimeString()}
           </Text>
         ) : (
-          <Text style={styles.statusTextMuted}>No signal received yet</Text>
+          <Text style={styles.liveSignalWaiting}>Waiting for message...</Text>
         )}
+        <Text style={styles.connectionText}>{isConnected ? '🟢 Connected' : '🔴 Disconnected'}</Text>
       </View>
 
       <Text style={styles.heading}>Select a Type</Text>
@@ -50,19 +50,32 @@ const styles = StyleSheet.create({
     backgroundColor: '#0d0d1a',
     padding: 12,
   },
-  statusBar: {
+  liveSignalCard: {
     backgroundColor: '#1a1a2e',
-    borderRadius: 10,
-    padding: 12,
-    marginBottom: 8,
+    borderRadius: 14,
+    padding: 16,
+    marginBottom: 12,
   },
-  statusText: {
+  liveSignalLabel: {
+    color: '#888',
+    fontSize: 12,
+    letterSpacing: 1,
+    marginBottom: 6,
+  },
+  liveSignalValue: {
+    color: '#fff',
+    fontSize: 22,
+    fontWeight: 'bold',
+  },
+  liveSignalWaiting: {
+    color: '#fff',
+    fontSize: 20,
+    fontWeight: 'bold',
+  },
+  connectionText: {
     color: '#ccc',
     fontSize: 13,
-  },
-  statusTextMuted: {
-    color: '#666',
-    fontSize: 13,
+    marginTop: 8,
   },
   heading: {
     color: '#fff',

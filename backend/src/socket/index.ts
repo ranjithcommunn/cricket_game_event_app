@@ -54,6 +54,12 @@ export const createSocketServer = (httpServer: HttpServer): AppSocketServer => {
     socket.on('signal_up', () => handleSignal('up'));
     socket.on('signal_down', () => handleSignal('down'));
 
+    // Round-trip latency probe — client measures Date.now() - clientSentAt
+    // to estimate connection quality, no actual bandwidth measurement needed.
+    socket.on('ping_probe', (clientSentAt: number) => {
+      socket.emit('pong_probe', clientSentAt);
+    });
+
     socket.on('disconnect', () => {
       console.log('🔴 Socket disconnected:', socket.id);
       markOffline(socket.data.user.sub, socket.id);
