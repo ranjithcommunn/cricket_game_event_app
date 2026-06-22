@@ -41,8 +41,6 @@ const SettingsScreen: React.FC = () => {
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <Text style={styles.heading}>Settings</Text>
-
       <Text style={styles.label}>Default Stake</Text>
       <TextInput
         mode="outlined"

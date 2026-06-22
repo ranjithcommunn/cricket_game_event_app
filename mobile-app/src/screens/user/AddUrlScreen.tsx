@@ -33,8 +33,6 @@ const AddUrlScreen: React.FC = () => {
 
   return (
     <View style={styles.container}>
-      <Text style={styles.heading}>Add URL</Text>
-
       <Text style={styles.label}>Type</Text>
       <Menu
         visible={menuVisible}

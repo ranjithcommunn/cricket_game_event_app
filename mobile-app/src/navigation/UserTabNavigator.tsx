@@ -1,5 +1,6 @@
 import React from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { UserTabParamList } from './types';
 import HomeStackNavigator from './HomeStackNavigator';
 import SettingsScreen from '../screens/user/SettingsScreen';
@@ -8,6 +9,8 @@ import { useSocket } from '../hooks/useSocket';
 import SignalAutomationProvider from '../providers/SignalAutomationProvider';
 
 const Tab = createBottomTabNavigator<UserTabParamList>();
+
+const headerStyle = { backgroundColor: '#1a1a2e' };
 
 const UserTabNavigator: React.FC = () => {
   // Keep the socket connected for the whole User session, not just while a
@@ -25,9 +28,36 @@ const UserTabNavigator: React.FC = () => {
           tabBarInactiveTintColor: '#888',
         }}
       >
-        <Tab.Screen name="HomeStack" component={HomeStackNavigator} options={{ title: 'Home' }} />
-        <Tab.Screen name="SettingsTab" component={SettingsScreen} options={{ title: 'Settings' }} />
-        <Tab.Screen name="AddUrlTab" component={AddUrlScreen} options={{ title: 'Add URL' }} />
+        <Tab.Screen
+          name="HomeStack"
+          component={HomeStackNavigator}
+          options={{
+            title: 'Home',
+            tabBarIcon: ({ color, size }) => <MaterialCommunityIcons name="home" color={color} size={size} />,
+          }}
+        />
+        <Tab.Screen
+          name="SettingsTab"
+          component={SettingsScreen}
+          options={{
+            title: 'Settings',
+            headerShown: true,
+            headerStyle,
+            headerTintColor: '#fff',
+            tabBarIcon: ({ color, size }) => <MaterialCommunityIcons name="cog" color={color} size={size} />,
+          }}
+        />
+        <Tab.Screen
+          name="AddUrlTab"
+          component={AddUrlScreen}
+          options={{
+            title: 'Add URL',
+            headerShown: true,
+            headerStyle,
+            headerTintColor: '#fff',
+            tabBarIcon: ({ color, size }) => <MaterialCommunityIcons name="link-plus" color={color} size={size} />,
+          }}
+        />
       </Tab.Navigator>
     </SignalAutomationProvider>
   );
