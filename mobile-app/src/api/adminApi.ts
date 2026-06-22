@@ -1,0 +1,41 @@
+import { useQuery } from '@tanstack/react-query';
+import { api } from '../config/api';
+
+export interface AdminUser {
+  id: string;
+  name: string;
+  username: string;
+  role: 'ADMIN' | 'USER';
+  status: 'active' | 'inactive';
+  createdAt: string;
+  isOnline: boolean;
+}
+
+export interface AdminLogEntry {
+  type: 'ACTIVITY' | 'SIGNAL';
+  action: string;
+  username: string;
+  meta: Record<string, unknown>;
+  timestamp: string;
+}
+
+// Polls every 5s so the online dot and log feed stay live without manual refresh.
+export const useAdminUsersQuery = () =>
+  useQuery({
+    queryKey: ['admin', 'users'],
+    queryFn: async (): Promise<AdminUser[]> => {
+      const response = await api.get('/admin/users');
+      return response.data.users;
+    },
+    refetchInterval: 5000,
+  });
+
+export const useAdminLogsQuery = () =>
+  useQuery({
+    queryKey: ['admin', 'logs'],
+    queryFn: async (): Promise<AdminLogEntry[]> => {
+      const response = await api.get('/admin/logs');
+      return response.data.logs;
+    },
+    refetchInterval: 5000,
+  });

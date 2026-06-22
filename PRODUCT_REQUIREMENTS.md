@@ -1,0 +1,129 @@
+# Cricket Game Event App — Product Requirements
+
+## Overview
+
+A real-time cricket game-event broadcasting app. One Admin watches a live match and signals
+simple events (Up / Down) to all connected Users. Each User has pre-configured automation
+that reacts to the matching signal by auto-filling and submitting a game-point entry on a
+saved external site, opened inside the app.
+
+Two roles: **Admin** and **User**.
+
+---
+
+## 1. Admin Flow
+
+Admin's core job: watch the match and press a button.
+
+- After login, Admin's **Dashboard tab** has two buttons only:
+  - **Up** (Volume Up / signal "1")
+  - **Down** (Volume Down / signal "0")
+- Pressing either button instantly broadcasts that signal to all connected Users in real time.
+- Admin does not manage Settings or URLs (those remain User-only) — but does have a second
+  **Analytics tab** (added after initial build) showing:
+  - All registered Users with live online/offline status
+  - A merged activity feed: logins, settings changes, URL added/deleted, and signal broadcasts
+
+**Trigger:** Admin button press → broadcast event (`up` / `down`) → all connected Users.
+
+---
+
+## 2. User Flow
+
+### 2.1 Navigation
+
+After login, User has three tabs:
+
+1. **Home**
+2. **Settings**
+3. **Add URL**
+
+### 2.2 Home Tab
+
+- Displays a grid of **Type** tiles (e.g. All Panel, World 777, New World, NOH 555, Lords Exch,
+  Radhe Exch, Ten Exch, Lotus, Lotus $, Ice Exch, Ice Exch 2, etc.)
+- Tapping a Type tile opens the list of saved URLs under that Type.
+- Tapping a URL opens that site inside an in-app WebView.
+
+### 2.3 Settings Tab (global configuration)
+
+- **Default Stake** — default game-point amount (e.g. `50000`)
+- **Direction** — `up` or `down` — this is the **match filter**: determines which Admin signal
+  this User reacts to. (Only one direction is active at a time.)
+- **Game** — currently **"ball" only** (no other option in scope for now)
+- **Per-Type Selector Key** — one identifier field per supported Type, e.g.:
+  - All Panel / New World / World 777 → `gameball`
+  - NOH 555 → `gameballNoH777`
+  - Radhe Exchange → `gameBallRadheExch`
+  - Ice Exchange → `gameBallIceExch`
+  - Lotus $ → `gameBallLotusDollar`
+  - (extendable per Type as more site types are added)
+  - These keys tell the automation script which element(s) to target on that specific site's
+    page, since each site's page structure is different.
+- **Save Settings** persists all of the above.
+
+### 2.4 Add URL Tab
+
+- **Type** — dropdown to select which Type this URL belongs to (e.g. `allPanel`)
+- **URL** — the external site URL
+- **Save URL** — adds it to the Saved URLs list
+- **Saved URLs list** — shown below, each entry shows index, Type label, URL, and a **Delete** button
+
+### 2.5 Core Trigger Logic
+
+1. User configures Settings (Default Stake, Direction, Game = ball, per-Type Selector Keys).
+2. User adds one or more URLs under Types via Add URL.
+3. User opens a saved URL from Home → it loads in the in-app WebView (must be **open and
+   loaded in the foreground** — no background/passive triggering).
+4. Admin presses Up or Down → signal broadcasts to all Users.
+5. On the User's device: if the broadcast signal **matches** the User's configured Direction
+   setting, the app automatically:
+   - Fills the Default Stake amount into the page using that Type's Selector Key
+   - Clicks the submit/trigger element on the page
+   - All without manual tap from the User
+6. If the broadcast signal does **not** match the User's Direction, nothing happens.
+
+**Scope note:** Auto-trigger only works for the single URL currently open and loaded in the
+WebView — not for all saved URLs simultaneously, and not while the app is backgrounded.
+
+---
+
+## 3. Out of Scope (for now)
+
+- "Bat" game option (only "ball" is in scope currently)
+- Background/passive triggering when WebView is not open
+- Any Admin feature beyond the two signal buttons
+- Per-URL overrides of Direction/Stake (Settings are global per User, not per saved URL)
+
+---
+
+## 4. Open Questions / To Confirm
+
+- [x] Should a User be able to set different Direction/Stake per individual saved URL, or is
+      one global Direction/Stake per User always correct?
+      → **Confirmed: one global Direction/Stake per User. No per-URL override for now.**
+- [x] When multiple Types share a tile group (e.g. AllPanel/NewWorld/World777 share `gameball`),
+      is the Selector Key always identical across all URLs of that Type, or can it vary per URL?
+      → **Decision: fixed per Type in Settings.** Same Selector Key applies to every URL under
+      that Type — no per-URL override. Add URL screen stays as-is (Type + URL only).
+- [x] What happens if the User has no URL open when Admin broadcasts — is it just a no-op, or
+      should there be a missed-event log?
+      → **Decision: no-op.** No missed-event log for now — out of scope, can revisit later.
+
+---
+
+## 5. Technical Decisions
+
+- **Automation method:** Injected JavaScript inside the WebView. On a matching signal, the app
+  injects a script (`webview.injectJavaScript(...)`) that runs `document.querySelector(selectorKey)`
+  (or similar DOM lookup) to find the amount field, sets the Default Stake value, and clicks the
+  submit/confirm element on the page — all via JS injection, since these are third-party pages
+  we don't control. The **Selector Key** (e.g. `gameball`, `gameballNoH777`) is the CSS
+  selector/element identifier used in that injected script for each site Type.
+- **Auto-submit scope:** Fully automatic — fill amount **and** submit/confirm, no manual tap
+  required from the User on a matching signal. (Risk: if a Selector Key is wrong or the site's
+  page structure changes, it could submit against the wrong element — worth testing each Type's
+  selector carefully before relying on it live.)
+- **User account creation:** Admin/manual only — no public self-signup screen. Users are created
+  via the seed script or an admin-only creation flow, same approach as the two test accounts
+  created earlier. The Login screen only authenticates existing accounts.

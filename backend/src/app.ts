@@ -1,0 +1,43 @@
+import express, { Express } from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import rateLimit from 'express-rate-limit';
+import swaggerUi from 'swagger-ui-express';
+import { env } from './config/env';
+import { swaggerSpec } from './config/swagger';
+import { errorHandler, notFoundHandler } from './middleware/errorHandler';
+import { authRouter } from './auth/auth.routes';
+import { userRouter } from './users/user.routes';
+import { settingsRouter } from './settings/settings.routes';
+import { urlRouter } from './urls/url.routes';
+import { signalRouter } from './signals/signal.routes';
+import { adminRouter } from './admin/admin.routes';
+
+export const createApp = (): Express => {
+  const app = express();
+
+  app.use(helmet());
+  app.use(cors({ origin: env.CORS_ORIGIN, credentials: true }));
+  app.use(express.json());
+
+  const globalLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 100 });
+  app.use('/api', globalLimiter);
+
+  app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
+
+  app.get('/health', (_req, res) => {
+    res.json({ status: 'OK', timestamp: new Date().toISOString() });
+  });
+
+  app.use('/api/auth', authRouter);
+  app.use('/api', userRouter);
+  app.use('/api', settingsRouter);
+  app.use('/api', urlRouter);
+  app.use('/api', signalRouter);
+  app.use('/api', adminRouter);
+
+  app.use(notFoundHandler);
+  app.use(errorHandler);
+
+  return app;
+};

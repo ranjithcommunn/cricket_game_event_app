@@ -1,0 +1,27 @@
+import { Schema, model, Document, Types } from 'mongoose';
+
+export type UserRole = 'ADMIN' | 'USER';
+export type UserStatus = 'active' | 'inactive';
+
+export interface IUser extends Document {
+  _id: Types.ObjectId;
+  name: string;
+  username: string;
+  passwordHash: string;
+  role: UserRole;
+  status: UserStatus;
+  refreshTokenHash: string | null;
+  createdAt: Date;
+}
+
+const userSchema = new Schema<IUser>({
+  name: { type: String, required: true, trim: true },
+  username: { type: String, required: true, unique: true, trim: true, lowercase: true },
+  passwordHash: { type: String, required: true },
+  role: { type: String, enum: ['ADMIN', 'USER'], default: 'USER' },
+  status: { type: String, enum: ['active', 'inactive'], default: 'active' },
+  refreshTokenHash: { type: String, default: null },
+  createdAt: { type: Date, default: Date.now },
+});
+
+export const UserModel = model<IUser>('User', userSchema);
