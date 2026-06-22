@@ -1,48 +1,136 @@
-# Cricket Betting Automation System
+# Cricket Game Event App
 
-A complete real-time cricket betting automation system built with React Native Expo and Node.js.
+A real-time cricket game-event broadcasting system. One **Admin** watches a live match and
+signals simple events (**Up** / **Down**) to all connected **Users**. Each User pre-configures
+automation that reacts to the matching signal by auto-filling and submitting a game-point entry
+on a saved external site, opened inside the app via WebView.
 
-## Features
+Full spec: [PRODUCT_REQUIREMENTS.md](./PRODUCT_REQUIREMENTS.md) · Architecture: [TECHNICAL_DESIGN.md](./TECHNICAL_DESIGN.md)
 
-- 🔄 **Real-time event broadcasting** via Socket.IO
-- 📱 **Admin app** for stadium operators
-- 👤 **User app** for bettors
-- 🤖 **Automated bet placement** with zero human intervention
-- 🌐 **Multi-website support** (20+ betting sites)
-- 🔐 **JWT authentication** for security
-- 📊 **Live statistics** and event logging
-- 🎯 **Configurable bet amounts** and limits
-- 📱 **Cross-platform** (iOS & Android)
+## Roles
+
+### Admin
+
+- **Dashboard tab** — exactly two buttons, **Up** and **Down**. Pressing one instantly broadcasts
+  that signal to every connected User in real time. On Android, the physical volume buttons also
+  trigger Up/Down (requires the custom dev client — see [Mobile App](#mobile-app) below); iOS is
+  on-screen-buttons only, since Apple blocks generic hardware volume-key capture.
+- **Analytics tab** — all registered Users with live online/offline status, plus a merged
+  activity feed (logins, settings changes, URL added/deleted, signal broadcasts).
+
+### User
+
+- **Home tab** — grid of site **Types** (All Panel, World 777, New World, NOH 555, Lords Exch,
+  Radhe Exch, Ten Exch, Lotus, Lotus $, Ice Exch, Ice Exch 2). Tapping a Type shows its saved
+  URLs; tapping a URL opens it in an in-app WebView.
+- **Settings tab** — Default Stake, Direction (`up`/`down` — the match filter against the
+  Admin's broadcast signal), Game (`ball` only for now), and a Selector Key per Type.
+- **Add URL tab** — save a URL under a Type; saved URLs list with delete.
+- **Core trigger logic** — when the Admin's broadcast signal matches the User's configured
+  Direction *and* a saved URL is open and loaded in the foreground, the app automatically fills
+  the Default Stake and submits on that page via injected JavaScript. No match, or no URL open →
+  no-op (silent, by design).
 
 ## Tech Stack
 
-### Backend
+### Backend (`backend/`)
 
-- Node.js + Express.js
-- Socket.IO for real-time communication
-- MongoDB for data persistence
-- JWT for authentication
+- Node.js + Express + TypeScript
+- Socket.IO (JWT-authenticated at handshake) for real-time signal broadcasting
+- MongoDB + Mongoose
+- JWT access + refresh tokens, bcrypt password hashing
+- Zod request validation, Swagger docs at `/api-docs`
 
-### Mobile App
+### Mobile App (`mobile-app/`)
 
-- React Native Expo
-- Socket.IO Client
-- WebView for website integration
-- React Navigation
-- React Native Paper UI
+- React Native + TypeScript, Expo SDK 54
+- Redux Toolkit (auth/session, signal state, active-WebView tracking)
+- React Query (settings, saved URLs, admin analytics — all server data)
+- Socket.IO client, `react-native-webview` for site automation
+- `expo-secure-store` for token storage
+- Custom Expo config plugin (`plugins/withVolumeButtons.js`) for Android physical
+  volume-button capture — requires a custom dev client, not plain Expo Go (see below)
 
-## Installation
+## Project Structure
+
+```
+backend/
+  src/
+    auth/        # login, refresh tokens, JWT
+    users/       # user model, profile
+    settings/    # per-user Default Stake / Direction / Selector Keys
+    urls/        # saved URL CRUD
+    signals/     # signal broadcast + signal_logs
+    admin/       # user list + merged activity logs (admin-only)
+    logs/        # generic activity log (logins, settings/url changes)
+    socket/      # Socket.IO bootstrap, JWT handshake auth, online-user tracking
+    middleware/  # auth/role guards, error handling
+    config/      # env validation, db connection, swagger, shared Type registry
+  seed-admin.ts  # creates 1 admin + 2 test users
+
+mobile-app/
+  plugins/withVolumeButtons.js   # Android volume-button config plugin
+  src/
+    screens/admin/    # Dashboard (2 buttons), Analytics
+    screens/user/     # Home, Settings, Add URL, TypeUrlList, WebView
+    navigation/       # Root/Admin-tab/User-tab navigators
+    store/            # Redux slices (auth, signal, activeWebView)
+    api/              # React Query hooks per backend module
+    automation/       # WebView JS-injection engine (build script, retry/poll, promise-based trigger)
+    config/types.ts          # canonical Type registry (shared with backend)
+    config/selectorProfiles.ts  # developer-maintained DOM selectors per Selector Key
+```
+
+## Running Locally
 
 ### Prerequisites
 
-- Node.js (v14+)
-- MongoDB (v4+)
-- Expo CLI
-- Android Studio / iOS Simulator
+- Node.js 18+
+- MongoDB (Atlas or local)
+- Expo Go app (for the default flow) — or a custom dev client for Android volume buttons
 
-### 1. Clone Repository
+### Backend
 
 ```bash
-git clone https://github.com/yourusername/cricket-betting-system.git
-cd cricket-betting-system
+cd backend
+npm install
+cp .env.example .env   # fill in MONGODB_URI, JWT_ACCESS_SECRET, JWT_REFRESH_SECRET
+npm run seed:admin     # creates admin / Admin@123, testuser1 & testuser2 / User@123
+npm run dev            # starts on PORT from .env (default 9000)
 ```
+
+Swagger docs: `http://localhost:9000/api-docs`
+
+### Mobile App
+
+```bash
+cd mobile-app
+npm install
+# set "extra.serverUrl" in app.json to your machine's LAN IP, e.g. http://192.168.x.x:9000
+npx expo start
+```
+
+Scan the QR with Expo Go on your phone. Log in as the admin account on one device and a user
+account on another to test the Up/Down → auto-trigger flow end to end.
+
+#### Android physical volume buttons (optional)
+
+Plain Expo Go cannot run the custom native module. To enable it on an Android admin device:
+
+```bash
+cd mobile-app
+npx expo run:android   # builds + installs a custom dev client with the volume-button module
+```
+
+Then open the installed dev client app (not Expo Go) and connect to the same `expo start`
+session as usual.
+
+## Security Notes
+
+- No public self-signup — accounts are created via `seed-admin.ts` or an admin-only flow.
+- JWT access tokens (15m) + refresh tokens (30d) with rotation; refresh-token reuse revokes the
+  session.
+- Saved URLs must be `https://` (rejects `javascript:`/`data:` schemes).
+- Selector Keys (e.g. `gameball`, `gameballNoH777`) are just identifiers chosen in Settings — the
+  actual DOM selectors live in the developer-maintained `selectorProfiles.ts` registry, not in
+  the database or anything user-editable.
