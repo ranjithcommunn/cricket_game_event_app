@@ -4,6 +4,7 @@ import { HomeStackParamList } from './types';
 import HomeScreen from '../screens/user/HomeScreen';
 import TypeUrlListScreen from '../screens/user/TypeUrlListScreen';
 import WebViewScreen from '../screens/user/WebViewScreen';
+import LogoutButton from '../components/LogoutButton';
 
 const Stack = createNativeStackNavigator<HomeStackParamList>();
 
@@ -14,7 +15,11 @@ const HomeStackNavigator: React.FC = () => (
       headerTintColor: '#fff',
     }}
   >
-    <Stack.Screen name="Home" component={HomeScreen} options={{ title: 'Home' }} />
+    <Stack.Screen
+      name="Home"
+      component={HomeScreen}
+      options={{ title: 'Home', headerRight: () => <LogoutButton /> }}
+    />
     <Stack.Screen
       name="TypeUrlList"
       component={TypeUrlListScreen}

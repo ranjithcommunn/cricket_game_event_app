@@ -1,15 +1,14 @@
 import React, { useCallback } from 'react';
 import { View, StyleSheet, TouchableOpacity, Platform } from 'react-native';
-import { Text, IconButton } from 'react-native-paper';
+import { Text } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import { useAppSelector } from '../../store/hooks';
 import { useSocket } from '../../hooks/useSocket';
 import { useVolumeButtons } from '../../hooks/useVolumeButtons';
-import { logout } from '../../store/authSlice';
+import LogoutButton from '../../components/LogoutButton';
 import { Direction } from '../../types';
 
 const AdminDashboardScreen: React.FC = () => {
-  const dispatch = useAppDispatch();
   const user = useAppSelector((state) => state.auth.user);
   const isConnected = useAppSelector((state) => state.signal.isConnected);
   const { emitSignal } = useSocket(true);
@@ -25,7 +24,7 @@ const AdminDashboardScreen: React.FC = () => {
           <Text style={styles.title}>Admin Panel</Text>
           <Text style={styles.subtitle}>{user?.name}</Text>
         </View>
-        <IconButton icon="logout" iconColor="#fff" onPress={() => dispatch(logout())} />
+        <LogoutButton />
       </View>
 
       <Text style={styles.status}>

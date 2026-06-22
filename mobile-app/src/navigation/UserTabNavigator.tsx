@@ -9,6 +9,7 @@ import AddUrlScreen from '../screens/user/AddUrlScreen';
 import { useSocket } from '../hooks/useSocket';
 import SignalAutomationProvider from '../providers/SignalAutomationProvider';
 import FloatingNetworkWidget from '../components/FloatingNetworkWidget';
+import LogoutButton from '../components/LogoutButton';
 
 const Tab = createBottomTabNavigator<UserTabParamList>();
 
@@ -47,6 +48,7 @@ const UserTabNavigator: React.FC = () => {
               headerShown: true,
               headerStyle,
               headerTintColor: '#fff',
+              headerRight: () => <LogoutButton />,
               tabBarIcon: ({ color, size }) => <MaterialCommunityIcons name="cog" color={color} size={size} />,
             }}
           />
@@ -58,6 +60,7 @@ const UserTabNavigator: React.FC = () => {
               headerShown: true,
               headerStyle,
               headerTintColor: '#fff',
+              headerRight: () => <LogoutButton />,
               tabBarIcon: ({ color, size }) => <MaterialCommunityIcons name="link-plus" color={color} size={size} />,
             }}
           />
