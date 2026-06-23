@@ -19,9 +19,13 @@ no Settings/URL/Analytics access.
 
 ### Super Admin
 
-Separate login, separate role, single screen — analytics only: all registered Users with live
-online/offline status, plus a merged activity feed (logins, settings changes, URL added/deleted,
-signal broadcasts). Cannot trigger Up/Down signals — that stays exclusive to Admin.
+Separate login, separate role, two tabs — analytics only:
+- **Users** — stat cards (Total / Online / Offline) plus the full user list with live
+  online/offline status.
+- **Activity** — a merged activity feed (logins, settings changes, URL added/deleted, signal
+  broadcasts).
+
+Cannot trigger Up/Down signals — that stays exclusive to Admin.
 
 ### User
 
@@ -31,10 +35,11 @@ signal broadcasts). Cannot trigger Up/Down signals — that stays exclusive to A
 - **Settings tab** — Default Stake, Direction (`up`/`down` — the match filter against the
   Admin's broadcast signal), Game (`ball` only for now), and a Selector Key per Type.
 - **Add URL tab** — save a URL under a Type; saved URLs list with delete.
-- **Core trigger logic** — when the Admin's broadcast signal matches the User's configured
-  Direction *and* a saved URL is open and loaded in the foreground, the app automatically fills
-  the Default Stake and submits on that page via injected JavaScript. No match, or no URL open →
-  no-op (silent, by design).
+- **Core trigger logic** — once a saved URL is open and loaded in the foreground, the app
+  immediately auto-fills the Default Stake on that page via injected JavaScript (independent of
+  any signal). When the Admin's broadcast signal then matches the User's configured Direction,
+  the app clicks the submit/confirm element — the amount was already filled in, so only the
+  click is gated on the signal. No match, or no URL open → no-op (silent, by design).
 
 ## Tech Stack
 
@@ -76,12 +81,14 @@ backend/
 mobile-app/
   plugins/withVolumeButtons.js   # Android volume-button config plugin
   src/
-    screens/admin/    # Dashboard (2 buttons), Analytics
-    screens/user/     # Home, Settings, Add URL, TypeUrlList, WebView
-    navigation/       # Root/Admin-tab/User-tab navigators
+    screens/admin/        # Dashboard (2 buttons)
+    screens/superadmin/   # Users, Activity (Super Admin's two analytics tabs)
+    screens/user/         # Home, Settings, Add URL, TypeUrlList, WebView
+    navigation/       # Root/Super-Admin-tab/User-tab navigators
     store/            # Redux slices (auth, signal, activeWebView)
     api/              # React Query hooks per backend module
-    automation/       # WebView JS-injection engine (build script, retry/poll, promise-based trigger)
+    automation/       # WebView JS-injection engine — separate fill (on load) and click
+                       # (on matching signal) scripts, retry/poll, promise-based trigger
     config/types.ts          # canonical Type registry (shared with backend)
     config/selectorProfiles.ts  # developer-maintained DOM selectors per Selector Key
 ```

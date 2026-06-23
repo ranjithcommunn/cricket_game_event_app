@@ -29,10 +29,12 @@ Admin's *only* job: watch the match and press a button. No tabs, no other screen
 
 ## 1a. Super Admin Flow
 
-Separate login, separate role, single screen — analytics only:
+Separate login, separate role, two tabs — analytics only:
 
-- All registered Users with live online/offline status
-- A merged activity feed: logins, settings changes, URL added/deleted, and signal broadcasts
+1. **Users tab** — stat cards (Total Users, Online, Offline) plus the full list of registered
+   Users with live online/offline status.
+2. **Activity tab** — a merged activity feed: logins, settings changes, URL added/deleted, and
+   signal broadcasts.
 
 Super Admin **cannot** trigger Up/Down signals — that stays exclusive to the Admin role, enforced
 server-side (`requireRole('ADMIN')` for the signal endpoints/socket events, `requireRole('SUPER_ADMIN')`
@@ -87,13 +89,15 @@ After login, User has three tabs:
 2. User adds one or more URLs under Types via Add URL.
 3. User opens a saved URL from Home → it loads in the in-app WebView (must be **open and
    loaded in the foreground** — no background/passive triggering).
-4. Admin presses Up or Down → signal broadcasts to all Users.
-5. On the User's device: if the broadcast signal **matches** the User's configured Direction
-   setting, the app automatically:
-   - Fills the Default Stake amount into the page using that Type's Selector Key
-   - Clicks the submit/trigger element on the page
-   - All without manual tap from the User
-6. If the broadcast signal does **not** match the User's Direction, nothing happens.
+4. **As soon as the page finishes loading** — independent of any signal — the app auto-fills the
+   Default Stake amount into the page using that Type's Selector Key. The field is visibly ready
+   before the admin ever broadcasts; nothing is submitted yet.
+5. Admin presses Up or Down → signal broadcasts to all Users.
+6. On the User's device: if the broadcast signal **matches** the User's configured Direction
+   setting, the app automatically clicks the submit/trigger element on the page — no manual tap
+   required. The amount is not re-filled at this point; it was already filled in step 4.
+7. If the broadcast signal does **not** match the User's Direction, nothing happens (the amount
+   stays filled in, but the page is never submitted).
 
 **Scope note:** Auto-trigger only works for the single URL currently open and loaded in the
 WebView — not for all saved URLs simultaneously, and not while the app is backgrounded.
@@ -126,16 +130,25 @@ WebView — not for all saved URLs simultaneously, and not while the app is back
 
 ## 5. Technical Decisions
 
-- **Automation method:** Injected JavaScript inside the WebView. On a matching signal, the app
-  injects a script (`webview.injectJavaScript(...)`) that runs `document.querySelector(selectorKey)`
-  (or similar DOM lookup) to find the amount field, sets the Default Stake value, and clicks the
-  submit/confirm element on the page — all via JS injection, since these are third-party pages
-  we don't control. The **Selector Key** (e.g. `gameball`, `gameballNoH777`) is the CSS
-  selector/element identifier used in that injected script for each site Type.
-- **Auto-submit scope:** Fully automatic — fill amount **and** submit/confirm, no manual tap
-  required from the User on a matching signal. (Risk: if a Selector Key is wrong or the site's
-  page structure changes, it could submit against the wrong element — worth testing each Type's
-  selector carefully before relying on it live.)
+- **Automation method:** Injected JavaScript inside the WebView, split into two independent
+  scripts (`webview.injectJavaScript(...)`), since these are third-party pages we don't control:
+  - **Fill script** — runs once on `onLoadEnd`, regardless of signal. Finds the amount field via
+    `document.querySelector(selectorKey)` and sets it. For React-controlled inputs, a plain
+    `el.value = x` assignment is silently ignored by React's own state (React patches the native
+    value setter to track changes) — the script calls the **native** `HTMLInputElement` prototype
+    setter directly before dispatching the `input`/`change` events, so React's state actually
+    picks up the new value instead of just the DOM looking filled.
+  - **Click script** — runs only on a matching signal. Finds and clicks the submit/confirm
+    element. Does not touch the amount field — it relies on the fill script having already run.
+  - Each Selector Key (e.g. `gameball`) maps to **lists of fallback selectors**, not single
+    strings — the script tries each one in order and uses whichever matches the page that's
+    actually open. This lets one key cover multiple, structurally different site DOMs under the
+    same Type (e.g. real allPanel sites alongside a test target) without the User needing to
+    switch keys depending on which saved URL they opened.
+- **Auto-submit scope:** Fill happens immediately on page load; submit/confirm only happens on a
+  matching signal, with no manual tap required from the User. (Risk: if a Selector Key is wrong or
+  the site's page structure changes, it could fill or submit against the wrong element — worth
+  testing each Type's selector carefully before relying on it live.)
 - **User account creation:** Admin/manual only — no public self-signup screen. Users are created
   via the seed script or an admin-only creation flow, same approach as the two test accounts
   created earlier. The Login screen only authenticates existing accounts.
