@@ -14,6 +14,7 @@ const STALE_AFTER_MS = 60_000;
 
 const HomeScreen: React.FC<Props> = ({ navigation }) => {
   const { isConnected, lastSignal } = useAppSelector((state) => state.signal);
+  const user = useAppSelector((state) => state.auth.user);
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -25,6 +26,7 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
 
   return (
     <LinearGradient colors={gradients.background} style={styles.container}>
+      {user && <Text style={styles.greeting}>Hi, {user.name}</Text>}
       <View style={styles.liveSignalCard}>
         <Text style={styles.liveSignalLabel}>LIVE SIGNAL</Text>
         {lastSignal && !isStale ? (
@@ -70,6 +72,12 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     padding: spacing.lg,
+  },
+  greeting: {
+    ...typography.body,
+    fontSize: 14,
+    color: colors.textSecondary,
+    marginBottom: spacing.sm,
   },
   liveSignalCard: {
     backgroundColor: colors.surface,

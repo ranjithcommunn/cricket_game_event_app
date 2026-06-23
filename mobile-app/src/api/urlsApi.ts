@@ -28,6 +28,20 @@ export const useCreateUrlMutation = () => {
   });
 };
 
+export const useUpdateUrlMutation = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async ({ id, type, url }: { id: string; type: TypeKey; url: string }): Promise<SavedUrl> => {
+      const response = await api.put(`/urls/${id}`, { type, url });
+      return response.data.url;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: URLS_QUERY_KEY });
+    },
+  });
+};
+
 export const useDeleteUrlMutation = () => {
   const queryClient = useQueryClient();
 

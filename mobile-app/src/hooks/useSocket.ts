@@ -1,10 +1,17 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { SERVER_URL } from '../config/api';
 import { getAccessToken } from '../utils/secureStorage';
 import { useAppDispatch } from '../store/hooks';
 import { setConnected, setLastSignal, setLatencyMs } from '../store/signalSlice';
 import { Direction, SignalEvent } from '../types';
+
+export interface SignalAckState {
+  direction: Direction;
+  status: 'pending' | 'acked' | 'error';
+  message?: string;
+  timestamp: number;
+}
 
 interface ServerToClientEvents {
   signal_received: (data: SignalEvent) => void;
@@ -26,6 +33,7 @@ const PING_INTERVAL_MS = 3000;
 export const useSocket = (enabled: boolean) => {
   const dispatch = useAppDispatch();
   const socketRef = useRef<AppSocket | null>(null);
+  const [lastAck, setLastAck] = useState<SignalAckState | null>(null);
 
   useEffect(() => {
     if (!enabled) return undefined;
@@ -56,6 +64,12 @@ export const useSocket = (enabled: boolean) => {
       socket.on('connect_error', () => dispatch(setConnected(false)));
       socket.on('signal_received', (data) => dispatch(setLastSignal(data)));
       socket.on('pong_probe', (clientSentAt) => dispatch(setLatencyMs(Date.now() - clientSentAt)));
+      socket.on('signal_ack', (data) => setLastAck({ direction: data.signal, status: 'acked', timestamp: Date.now() }));
+      socket.on('signal_error', (data) =>
+        setLastAck((prev) =>
+          prev ? { ...prev, status: 'error', message: data.message, timestamp: Date.now() } : null
+        )
+      );
     };
 
     connect();
@@ -70,8 +84,9 @@ export const useSocket = (enabled: boolean) => {
   }, [enabled, dispatch]);
 
   const emitSignal = useCallback((direction: Direction) => {
+    setLastAck({ direction, status: 'pending', timestamp: Date.now() });
     socketRef.current?.emit(direction === 'up' ? 'signal_up' : 'signal_down');
   }, []);
 
-  return { emitSignal };
+  return { emitSignal, lastAck };
 };

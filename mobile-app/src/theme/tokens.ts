@@ -18,6 +18,7 @@ export const colors = {
   downDark: '#a8222c',
   warning: '#f3a712',
   danger: '#ff6b6b',
+  success: '#2ecc71',
 } as const;
 
 export const gradients = {

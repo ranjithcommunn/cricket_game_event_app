@@ -1,22 +1,44 @@
 import React, { useState } from 'react';
 import { View, StyleSheet, FlatList, TouchableOpacity } from 'react-native';
-import { Text, TextInput, Button, Menu, IconButton, ActivityIndicator } from 'react-native-paper';
+import { Text, TextInput, Button, Menu, IconButton, ActivityIndicator, Snackbar } from 'react-native-paper';
 import { LinearGradient } from 'expo-linear-gradient';
 import { TYPE_TILES, TypeKey } from '../../config/types';
-import { useCreateUrlMutation, useDeleteUrlMutation, useUrlsQuery } from '../../api/urlsApi';
+import { useCreateUrlMutation, useDeleteUrlMutation, useUpdateUrlMutation, useUrlsQuery } from '../../api/urlsApi';
 import { colors, gradients, radius, spacing, typography, shadow } from '../../theme/tokens';
 
 const AddUrlScreen: React.FC = () => {
   const { data: urls } = useUrlsQuery();
   const createMutation = useCreateUrlMutation();
+  const updateMutation = useUpdateUrlMutation();
   const deleteMutation = useDeleteUrlMutation();
 
   const [type, setType] = useState<TypeKey>(TYPE_TILES[0].key);
   const [url, setUrl] = useState('');
   const [menuVisible, setMenuVisible] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [snackbar, setSnackbar] = useState<{ visible: boolean; message: string; isError: boolean }>({
+    visible: false,
+    message: '',
+    isError: false,
+  });
 
   const selectedLabel = TYPE_TILES.find((t) => t.key === type)?.label ?? '';
+  const isEditing = editingId !== null;
+
+  const resetForm = () => {
+    setEditingId(null);
+    setType(TYPE_TILES[0].key);
+    setUrl('');
+    setError(null);
+  };
+
+  const startEdit = (id: string, currentType: TypeKey, currentUrl: string) => {
+    setEditingId(id);
+    setType(currentType);
+    setUrl(currentUrl);
+    setError(null);
+  };
 
   const handleSave = () => {
     setError(null);
@@ -24,19 +46,62 @@ const AddUrlScreen: React.FC = () => {
       setError('URL must start with https://');
       return;
     }
+
+    if (isEditing) {
+      updateMutation.mutate(
+        { id: editingId!, type, url: url.trim() },
+        {
+          onSuccess: () => {
+            setSnackbar({ visible: true, message: 'URL updated', isError: false });
+            resetForm();
+          },
+          onError: (err: any) => {
+            const message = err.response?.data?.error ?? 'Failed to update URL';
+            setError(message);
+            setSnackbar({ visible: true, message, isError: true });
+          },
+        }
+      );
+      return;
+    }
+
     createMutation.mutate(
       { type, url: url.trim() },
       {
-        onSuccess: () => setUrl(''),
-        onError: (err: any) => setError(err.response?.data?.error ?? 'Failed to save URL'),
+        onSuccess: () => {
+          setSnackbar({ visible: true, message: 'URL added', isError: false });
+          setUrl('');
+        },
+        onError: (err: any) => {
+          const message = err.response?.data?.error ?? 'Failed to save URL';
+          setError(message);
+          setSnackbar({ visible: true, message, isError: true });
+        },
       }
     );
   };
 
+  const handleDelete = (id: string) => {
+    deleteMutation.mutate(id, {
+      onSuccess: () => setSnackbar({ visible: true, message: 'URL deleted', isError: false }),
+      onError: () => setSnackbar({ visible: true, message: 'Failed to delete URL', isError: true }),
+    });
+  };
+
+  const isSaving = createMutation.isPending || updateMutation.isPending;
+
   return (
     <LinearGradient colors={gradients.background} style={styles.container}>
       <View style={styles.card}>
-        <Text style={styles.label}>Type</Text>
+        <View style={styles.cardHeader}>
+          <Text style={styles.label}>{isEditing ? 'Edit URL' : 'Type'}</Text>
+          {isEditing && (
+            <TouchableOpacity onPress={resetForm}>
+              <Text style={styles.cancelText}>Cancel</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+        {isEditing && <Text style={styles.label}>Type</Text>}
         <Menu
           visible={menuVisible}
           onDismiss={() => setMenuVisible(false)}
@@ -73,15 +138,15 @@ const AddUrlScreen: React.FC = () => {
 
         <TouchableOpacity
           onPress={handleSave}
-          disabled={createMutation.isPending}
+          disabled={isSaving}
           activeOpacity={0.85}
           style={styles.saveButtonWrapper}
         >
           <LinearGradient colors={gradients.accent} style={styles.saveButton}>
-            {createMutation.isPending ? (
+            {isSaving ? (
               <ActivityIndicator color={colors.textPrimary} />
             ) : (
-              <Text style={styles.saveButtonText}>SAVE URL</Text>
+              <Text style={styles.saveButtonText}>{isEditing ? 'UPDATE URL' : 'SAVE URL'}</Text>
             )}
           </LinearGradient>
         </TouchableOpacity>
@@ -101,11 +166,26 @@ const AddUrlScreen: React.FC = () => {
               </Text>
               <Text style={styles.rowUrl}>{item.url}</Text>
             </View>
-            <IconButton icon="delete" iconColor={colors.danger} onPress={() => deleteMutation.mutate(item._id)} />
+            <IconButton
+              icon="pencil"
+              iconColor={colors.accent}
+              onPress={() => startEdit(item._id, item.type, item.url)}
+            />
+            <IconButton icon="delete" iconColor={colors.danger} onPress={() => handleDelete(item._id)} />
           </View>
         )}
         ListEmptyComponent={<Text style={styles.empty}>No URLs saved yet.</Text>}
       />
+
+      <Snackbar
+        visible={snackbar.visible}
+        onDismiss={() => setSnackbar((prev) => ({ ...prev, visible: false }))}
+        duration={2500}
+        style={{ backgroundColor: snackbar.isError ? colors.down : colors.success }}
+        theme={{ colors: { inverseOnSurface: colors.textPrimary } }}
+      >
+        {snackbar.message}
+      </Snackbar>
     </LinearGradient>
   );
 };
@@ -121,6 +201,8 @@ const styles = StyleSheet.create({
     marginBottom: spacing.lg,
     ...shadow.card,
   },
+  cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  cancelText: { color: colors.textMuted, fontSize: 13, fontWeight: '600' },
   label: { ...typography.caption, marginBottom: spacing.sm, marginTop: spacing.sm },
   sectionHeading: { ...typography.title, fontSize: 16, marginBottom: spacing.md, marginLeft: spacing.xs },
   dropdown: { alignSelf: 'flex-start', borderColor: colors.border },

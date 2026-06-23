@@ -1,6 +1,7 @@
 import React from 'react';
 import { View } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { getFocusedRouteNameFromRoute } from '@react-navigation/native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { UserTabParamList } from './types';
 import HomeStackNavigator from './HomeStackNavigator';
@@ -36,9 +37,16 @@ const UserTabNavigator: React.FC = () => {
           <Tab.Screen
             name="HomeStack"
             component={HomeStackNavigator}
-            options={{
-              title: 'Home',
-              tabBarIcon: ({ color, size }) => <MaterialCommunityIcons name="home" color={color} size={size} />,
+            options={({ route }) => {
+              const focusedRoute = getFocusedRouteNameFromRoute(route) ?? 'Home';
+              return {
+                title: 'Home',
+                headerShown: focusedRoute === 'Home',
+                headerStyle,
+                headerTintColor: colors.textPrimary,
+                headerRight: () => <LogoutButton />,
+                tabBarIcon: ({ color, size }) => <MaterialCommunityIcons name="home" color={color} size={size} />,
+              };
             }}
           />
           <Tab.Screen

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { View, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
-import { Text, TextInput, SegmentedButtons, ActivityIndicator } from 'react-native-paper';
+import { Text, TextInput, ActivityIndicator, Snackbar } from 'react-native-paper';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSettingsQuery, useUpdateSettingsMutation } from '../../api/settingsApi';
 import { TYPE_TILES, TypeKey } from '../../config/types';
@@ -14,12 +14,17 @@ const SettingsScreen: React.FC = () => {
   const [defaultStake, setDefaultStake] = useState('0');
   const [direction, setDirection] = useState<Direction>('up');
   const [selectorKeys, setSelectorKeys] = useState<Partial<Record<TypeKey, string>>>({});
+  const [snackbar, setSnackbar] = useState<{ visible: boolean; message: string; isError: boolean }>({
+    visible: false,
+    message: '',
+    isError: false,
+  });
 
   useEffect(() => {
     if (settings) {
       setDefaultStake(String(settings.defaultStake));
       setDirection(settings.direction);
-      setSelectorKeys(settings.selectorKeys);
+      setSelectorKeys(settings.selectorKeys ?? {});
     }
   }, [settings]);
 
@@ -30,7 +35,10 @@ const SettingsScreen: React.FC = () => {
       game: 'ball',
       selectorKeys,
     };
-    updateMutation.mutate(payload);
+    updateMutation.mutate(payload, {
+      onSuccess: () => setSnackbar({ visible: true, message: 'Settings saved', isError: false }),
+      onError: () => setSnackbar({ visible: true, message: 'Failed to save settings', isError: true }),
+    });
   };
 
   if (isLoading) {
@@ -56,18 +64,45 @@ const SettingsScreen: React.FC = () => {
           />
 
           <Text style={styles.label}>Direction</Text>
-          <SegmentedButtons
-            value={direction}
-            onValueChange={(value) => setDirection(value as Direction)}
-            buttons={[
-              { value: 'up', label: 'Up' },
-              { value: 'down', label: 'Down' },
-            ]}
-            style={styles.segmented}
-          />
+          <View style={styles.directionRow}>
+            <TouchableOpacity
+              activeOpacity={0.85}
+              style={styles.directionOptionWrapper}
+              onPress={() => setDirection('up')}
+            >
+              {direction === 'up' ? (
+                <LinearGradient colors={gradients.up} style={styles.directionOption}>
+                  <Text style={styles.directionTextActive}>Up</Text>
+                </LinearGradient>
+              ) : (
+                <View style={[styles.directionOption, styles.directionOptionInactive]}>
+                  <Text style={styles.directionTextInactive}>Up</Text>
+                </View>
+              )}
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              activeOpacity={0.85}
+              style={styles.directionOptionWrapper}
+              onPress={() => setDirection('down')}
+            >
+              {direction === 'down' ? (
+                <LinearGradient colors={gradients.down} style={styles.directionOption}>
+                  <Text style={styles.directionTextActive}>Down</Text>
+                </LinearGradient>
+              ) : (
+                <View style={[styles.directionOption, styles.directionOptionInactive]}>
+                  <Text style={styles.directionTextInactive}>Down</Text>
+                </View>
+              )}
+            </TouchableOpacity>
+          </View>
 
           <Text style={styles.label}>Game</Text>
-          <SegmentedButtons value="ball" onValueChange={() => {}} buttons={[{ value: 'ball', label: 'Ball' }]} />
+          <View style={styles.gameChip}>
+            <Text style={styles.gameChipText}>Ball</Text>
+            <Text style={styles.gameChipHint}>only option for now</Text>
+          </View>
         </View>
 
         <Text style={styles.sectionHeading}>Selector Keys (per Type)</Text>
@@ -79,7 +114,7 @@ const SettingsScreen: React.FC = () => {
                 mode="outlined"
                 dense
                 placeholder="e.g. gameball"
-                value={selectorKeys[tile.key] ?? ''}
+                value={selectorKeys?.[tile.key] ?? ''}
                 onChangeText={(value) => setSelectorKeys((prev) => ({ ...prev, [tile.key]: value }))}
                 style={styles.selectorInput}
                 outlineStyle={styles.inputOutline}
@@ -103,6 +138,16 @@ const SettingsScreen: React.FC = () => {
           </LinearGradient>
         </TouchableOpacity>
       </ScrollView>
+
+      <Snackbar
+        visible={snackbar.visible}
+        onDismiss={() => setSnackbar((prev) => ({ ...prev, visible: false }))}
+        duration={2500}
+        style={{ backgroundColor: snackbar.isError ? colors.down : colors.success }}
+        theme={{ colors: { inverseOnSurface: colors.textPrimary } }}
+      >
+        {snackbar.message}
+      </Snackbar>
     </LinearGradient>
   );
 };
@@ -124,7 +169,35 @@ const styles = StyleSheet.create({
   sectionHeading: { ...typography.title, fontSize: 16, marginBottom: spacing.md, marginLeft: spacing.xs },
   input: { marginBottom: spacing.xs, backgroundColor: colors.surfaceRaised },
   inputOutline: { borderRadius: radius.sm, borderColor: colors.border },
-  segmented: { marginBottom: spacing.xs },
+  directionRow: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.xs },
+  directionOptionWrapper: { flex: 1, borderRadius: radius.sm, overflow: 'hidden' },
+  directionOption: {
+    paddingVertical: spacing.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.sm,
+  },
+  directionOptionInactive: {
+    backgroundColor: colors.surfaceRaised,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  directionTextActive: { color: colors.textPrimary, fontWeight: '800', fontSize: 15 },
+  directionTextInactive: { color: colors.textMuted, fontWeight: '600', fontSize: 15 },
+  gameChip: {
+    backgroundColor: colors.surfaceRaised,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.sm,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.lg,
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: spacing.sm,
+    marginBottom: spacing.xs,
+  },
+  gameChipText: { color: colors.textPrimary, fontWeight: '700', fontSize: 15 },
+  gameChipHint: { color: colors.textMuted, fontSize: 12 },
   selectorRow: {
     marginBottom: spacing.md,
     paddingTop: spacing.md,
