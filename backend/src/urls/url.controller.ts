@@ -1,5 +1,5 @@
 import { NextFunction, Request, Response } from 'express';
-import { createUrl, deleteUrl, listUrls } from './url.service';
+import { createUrl, deleteUrl, listUrls, updateUrl } from './url.service';
 import { createUrlSchema, urlIdParamSchema } from './url.validation';
 
 export const createUrlHandler = async (req: Request, res: Response, next: NextFunction) => {
@@ -16,6 +16,17 @@ export const listUrlsHandler = async (req: Request, res: Response, next: NextFun
   try {
     const urls = await listUrls(req.user!.sub);
     res.json({ success: true, urls });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const updateUrlHandler = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { id } = urlIdParamSchema.parse(req.params);
+    const input = createUrlSchema.parse(req.body);
+    const savedUrl = await updateUrl(req.user!.sub, id, input);
+    res.json({ success: true, url: savedUrl });
   } catch (err) {
     next(err);
   }

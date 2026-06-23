@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { requireAuth } from '../middleware/auth';
-import { createUrlHandler, deleteUrlHandler, listUrlsHandler } from './url.controller';
+import { createUrlHandler, deleteUrlHandler, listUrlsHandler, updateUrlHandler } from './url.controller';
 
 export const urlRouter = Router();
 
@@ -40,6 +40,30 @@ urlRouter.post('/urls', requireAuth, createUrlHandler);
 /**
  * @openapi
  * /urls/{id}:
+ *   put:
+ *     summary: Update a saved URL (must belong to the authenticated user)
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [type, url]
+ *             properties:
+ *               type: { type: string }
+ *               url: { type: string }
+ *     responses:
+ *       200:
+ *         description: URL updated
+ *       404:
+ *         description: Not found
  *   delete:
  *     summary: Delete a saved URL (must belong to the authenticated user)
  *     security:
@@ -55,4 +79,5 @@ urlRouter.post('/urls', requireAuth, createUrlHandler);
  *       404:
  *         description: Not found
  */
+urlRouter.put('/urls/:id', requireAuth, updateUrlHandler);
 urlRouter.delete('/urls/:id', requireAuth, deleteUrlHandler);

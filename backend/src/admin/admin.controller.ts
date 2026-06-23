@@ -1,5 +1,5 @@
 import { NextFunction, Request, Response } from 'express';
-import { getRecentLogs, listUsersWithStatus } from './admin.service';
+import { clearActivityLogs, clearSignalLogs, getRecentLogs, listUsersWithStatus } from './admin.service';
 
 export const listUsersHandler = async (_req: Request, res: Response, next: NextFunction) => {
   try {
@@ -14,6 +14,24 @@ export const getLogsHandler = async (_req: Request, res: Response, next: NextFun
   try {
     const logs = await getRecentLogs();
     res.json({ success: true, logs });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const clearActivityLogsHandler = async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    await clearActivityLogs();
+    res.json({ success: true, message: 'Activity logs cleared' });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const clearSignalLogsHandler = async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    await clearSignalLogs();
+    res.json({ success: true, message: 'Signal logs cleared' });
   } catch (err) {
     next(err);
   }

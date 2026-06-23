@@ -17,6 +17,23 @@ export const listUrls = async (userId: string) => {
   return SavedUrlModel.find({ userId }).sort({ createdAt: 1 });
 };
 
+export const updateUrl = async (userId: string, id: string, input: CreateUrlInput) => {
+  const updated = await SavedUrlModel.findOneAndUpdate(
+    { _id: id, userId },
+    { type: input.type, url: input.url },
+    { new: true }
+  );
+  if (!updated) {
+    throw new AppError('URL not found', 404);
+  }
+
+  logActivity(userId, 'URL_UPDATED', { type: input.type, url: input.url }).catch((err) =>
+    console.error('Failed to log activity:', err)
+  );
+
+  return updated;
+};
+
 export const deleteUrl = async (userId: string, id: string): Promise<void> => {
   const deleted = await SavedUrlModel.findOneAndDelete({ _id: id, userId });
   if (!deleted) {

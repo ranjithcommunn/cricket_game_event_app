@@ -53,3 +53,11 @@ export const getRecentLogs = async (): Promise<UnifiedLogEntry[]> => {
     .sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime())
     .slice(0, LOG_LIMIT);
 };
+
+export const clearActivityLogs = async (): Promise<void> => {
+  await ActivityLogModel.deleteMany({});
+};
+
+export const clearSignalLogs = async (): Promise<void> => {
+  await SignalLogModel.deleteMany({});
+};

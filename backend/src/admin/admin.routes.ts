@@ -1,6 +1,11 @@
 import { Router } from 'express';
 import { requireAuth, requireRole } from '../middleware/auth';
-import { getLogsHandler, listUsersHandler } from './admin.controller';
+import {
+  clearActivityLogsHandler,
+  clearSignalLogsHandler,
+  getLogsHandler,
+  listUsersHandler,
+} from './admin.controller';
 
 export const adminRouter = Router();
 
@@ -33,3 +38,33 @@ adminRouter.get('/admin/users', requireAuth, requireRole('SUPER_ADMIN'), listUse
  *         description: Super admin role required
  */
 adminRouter.get('/admin/logs', requireAuth, requireRole('SUPER_ADMIN'), getLogsHandler);
+
+/**
+ * @openapi
+ * /admin/logs/activity:
+ *   delete:
+ *     summary: Clear all general activity logs (logins, settings/URL changes) (super admin only)
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Activity logs cleared
+ *       403:
+ *         description: Super admin role required
+ */
+adminRouter.delete('/admin/logs/activity', requireAuth, requireRole('SUPER_ADMIN'), clearActivityLogsHandler);
+
+/**
+ * @openapi
+ * /admin/logs/signals:
+ *   delete:
+ *     summary: Clear all signal broadcast logs (Up/Down history) (super admin only)
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Signal logs cleared
+ *       403:
+ *         description: Super admin role required
+ */
+adminRouter.delete('/admin/logs/signals', requireAuth, requireRole('SUPER_ADMIN'), clearSignalLogsHandler);

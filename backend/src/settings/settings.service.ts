@@ -11,7 +11,16 @@ const DEFAULT_SETTINGS = {
 
 export const getSettings = async (userId: string) => {
   const existing = await UserSettingsModel.findOne({ userId });
-  if (existing) return existing;
+  if (existing) {
+    // Older documents created before selectorKeys existed on the schema
+    // never got backfilled (Mongoose defaults only apply at creation time),
+    // so normalize here rather than ever returning it as undefined.
+    if (!existing.selectorKeys) {
+      existing.selectorKeys = {};
+      await existing.save();
+    }
+    return existing;
+  }
 
   return UserSettingsModel.create({ userId, ...DEFAULT_SETTINGS });
 };
