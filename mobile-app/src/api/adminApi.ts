@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../config/api';
 import { UserRole } from '../types';
 
@@ -40,3 +40,23 @@ export const useAdminLogsQuery = () =>
     },
     refetchInterval: 5000,
   });
+
+export const useClearActivityLogsMutation = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (): Promise<void> => {
+      await api.delete('/admin/logs/activity');
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['admin', 'logs'] }),
+  });
+};
+
+export const useClearSignalLogsMutation = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (): Promise<void> => {
+      await api.delete('/admin/logs/signals');
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['admin', 'logs'] }),
+  });
+};

@@ -1,0 +1,155 @@
+import React, { useState } from 'react';
+import { View, StyleSheet, FlatList, TouchableOpacity, Alert } from 'react-native';
+import { Text, ActivityIndicator, Snackbar } from 'react-native-paper';
+import { LinearGradient } from 'expo-linear-gradient';
+import {
+  useAdminLogsQuery,
+  useClearActivityLogsMutation,
+  useClearSignalLogsMutation,
+} from '../../api/adminApi';
+import { colors, gradients, radius, spacing, typography, shadow } from '../../theme/tokens';
+
+type LogTab = 'ACTIVITY' | 'SIGNAL';
+
+const ActivityScreen: React.FC = () => {
+  const { data: logs, isLoading } = useAdminLogsQuery();
+  const clearActivity = useClearActivityLogsMutation();
+  const clearSignals = useClearSignalLogsMutation();
+  const [tab, setTab] = useState<LogTab>('ACTIVITY');
+  const [snackbar, setSnackbar] = useState<{ visible: boolean; message: string; isError: boolean }>({
+    visible: false,
+    message: '',
+    isError: false,
+  });
+
+  const filteredLogs = (logs ?? []).filter((log) => log.type === tab);
+  const isClearing = clearActivity.isPending || clearSignals.isPending;
+
+  const handleClear = () => {
+    const label = tab === 'ACTIVITY' ? 'general activity logs' : 'signal broadcast logs';
+    Alert.alert(`Clear ${label}?`, 'This cannot be undone.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Clear',
+        style: 'destructive',
+        onPress: () => {
+          const mutation = tab === 'ACTIVITY' ? clearActivity : clearSignals;
+          mutation.mutate(undefined, {
+            onSuccess: () => setSnackbar({ visible: true, message: 'Logs cleared', isError: false }),
+            onError: () => setSnackbar({ visible: true, message: 'Failed to clear logs', isError: true }),
+          });
+        },
+      },
+    ]);
+  };
+
+  return (
+    <LinearGradient colors={gradients.background} style={styles.container}>
+      <View style={styles.tabRow}>
+        <TouchableOpacity activeOpacity={0.85} style={styles.tabWrapper} onPress={() => setTab('ACTIVITY')}>
+          {tab === 'ACTIVITY' ? (
+            <LinearGradient colors={gradients.accent} style={styles.tabOption}>
+              <Text style={styles.tabTextActive}>General</Text>
+            </LinearGradient>
+          ) : (
+            <View style={[styles.tabOption, styles.tabOptionInactive]}>
+              <Text style={styles.tabTextInactive}>General</Text>
+            </View>
+          )}
+        </TouchableOpacity>
+
+        <TouchableOpacity activeOpacity={0.85} style={styles.tabWrapper} onPress={() => setTab('SIGNAL')}>
+          {tab === 'SIGNAL' ? (
+            <LinearGradient colors={gradients.accent} style={styles.tabOption}>
+              <Text style={styles.tabTextActive}>Up / Down</Text>
+            </LinearGradient>
+          ) : (
+            <View style={[styles.tabOption, styles.tabOptionInactive]}>
+              <Text style={styles.tabTextInactive}>Up / Down</Text>
+            </View>
+          )}
+        </TouchableOpacity>
+      </View>
+
+      {isLoading ? (
+        <View style={styles.center}>
+          <ActivityIndicator />
+        </View>
+      ) : (
+        <FlatList
+          data={filteredLogs}
+          keyExtractor={(item, index) => `${item.timestamp}_${index}`}
+          ListHeaderComponent={
+            <View style={styles.headerRow}>
+              <Text style={styles.sectionHeader}>
+                {tab === 'ACTIVITY' ? 'General Activity' : 'Signal Broadcasts'}
+              </Text>
+              <TouchableOpacity onPress={handleClear} disabled={isClearing}>
+                <Text style={styles.clearText}>{isClearing ? 'Clearing...' : 'Clear'}</Text>
+              </TouchableOpacity>
+            </View>
+          }
+          renderItem={({ item }) => (
+            <View style={styles.row}>
+              <View style={styles.rowBody}>
+                <Text style={styles.rowTitle}>
+                  {item.action} — {item.username}
+                </Text>
+                <Text style={styles.rowSub}>{new Date(item.timestamp).toLocaleString()}</Text>
+              </View>
+            </View>
+          )}
+          ListEmptyComponent={<Text style={styles.empty}>No entries yet.</Text>}
+          contentContainerStyle={styles.listContent}
+        />
+      )}
+
+      <Snackbar
+        visible={snackbar.visible}
+        onDismiss={() => setSnackbar((prev) => ({ ...prev, visible: false }))}
+        duration={2500}
+        style={{ backgroundColor: snackbar.isError ? colors.down : colors.success }}
+        theme={{ colors: { inverseOnSurface: colors.textPrimary } }}
+      >
+        {snackbar.message}
+      </Snackbar>
+    </LinearGradient>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: { flex: 1, paddingHorizontal: spacing.lg, paddingTop: spacing.lg },
+  center: { flex: 1, justifyContent: 'center' },
+  tabRow: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md },
+  tabWrapper: { flex: 1, borderRadius: radius.sm, overflow: 'hidden' },
+  tabOption: { paddingVertical: spacing.md, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm },
+  tabOptionInactive: { backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border },
+  tabTextActive: { color: colors.textPrimary, fontWeight: '800', fontSize: 14 },
+  tabTextInactive: { color: colors.textMuted, fontWeight: '600', fontSize: 14 },
+  listContent: { paddingBottom: spacing.xxxl },
+  headerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: spacing.sm,
+  },
+  sectionHeader: { ...typography.title, fontSize: 15 },
+  clearText: { color: colors.danger, fontWeight: '700', fontSize: 13 },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.lg,
+    marginBottom: spacing.sm,
+    ...shadow.card,
+  },
+  rowBody: { flex: 1 },
+  rowTitle: { color: colors.textPrimary, fontWeight: '700' },
+  rowSub: { color: colors.textSecondary, fontSize: 12, marginTop: 2 },
+  empty: { color: colors.textMuted, textAlign: 'center', marginTop: spacing.xxl },
+});
+
+export default ActivityScreen;

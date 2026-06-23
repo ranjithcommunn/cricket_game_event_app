@@ -4,7 +4,7 @@ import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { restoreSession } from '../store/authSlice';
 import LoginScreen from '../screens/LoginScreen';
 import AdminDashboardScreen from '../screens/admin/AdminDashboardScreen';
-import SuperAdminScreen from '../screens/superadmin/SuperAdminScreen';
+import SuperAdminTabNavigator from './SuperAdminTabNavigator';
 import UserTabNavigator from './UserTabNavigator';
 import { colors } from '../theme/tokens';
 
@@ -28,7 +28,7 @@ const RootNavigator: React.FC = () => {
     return <LoginScreen />;
   }
 
-  if (user.role === 'SUPER_ADMIN') return <SuperAdminScreen />;
+  if (user.role === 'SUPER_ADMIN') return <SuperAdminTabNavigator />;
   if (user.role === 'ADMIN') return <AdminDashboardScreen />;
   return <UserTabNavigator />;
 };

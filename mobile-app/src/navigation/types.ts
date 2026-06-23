@@ -15,3 +15,8 @@ export type UserTabParamList = {
   SettingsTab: undefined;
   AddUrlTab: undefined;
 };
+
+export type SuperAdminTabParamList = {
+  UsersTab: undefined;
+  ActivityTab: undefined;
+};
