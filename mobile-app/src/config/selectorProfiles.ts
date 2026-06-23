@@ -1,7 +1,12 @@
+// Each field is a list of fallback selectors — the injected script tries
+// them in order and uses whichever one actually matches on the page that's
+// currently open. This lets one Selector Key cover multiple site DOMs (e.g.
+// a real betting site AND a test target) without the user having to switch
+// keys depending on which URL they opened.
 export interface SelectorProfile {
-  amountSelector: string;
-  upButtonSelector: string;
-  downButtonSelector: string;
+  amountSelectors: string[];
+  upButtonSelectors: string[];
+  downButtonSelectors: string[];
 }
 
 // Developer-maintained registry — keyed by the "Selector Key" string a user
@@ -10,28 +15,36 @@ export interface SelectorProfile {
 // DOM structure has been inspected (see TECHNICAL_DESIGN.md §5.1).
 export const SELECTOR_PROFILE_REGISTRY: Record<string, SelectorProfile> = {
   gameball: {
-    amountSelector: '#stake-input',
-    upButtonSelector: '.bet-up-btn',
-    downButtonSelector: '.bet-down-btn',
+    // '#stake-input' / '.bet-up-btn' / '.bet-down-btn' = real allPanel sites.
+    // 'input[placeholder="Enter amount"]' / 'button[type="submit"]' =
+    // onecommunn.com test target (single submit button for both directions).
+    amountSelectors: ['#stake-input', 'input[placeholder="Enter amount"]'],
+    upButtonSelectors: ['.bet-up-btn', 'button[type="submit"]'],
+    downButtonSelectors: ['.bet-down-btn', 'button[type="submit"]'],
   },
   gameballNoH777: {
-    amountSelector: '#amount',
-    upButtonSelector: '.up-btn',
-    downButtonSelector: '.down-btn',
+    amountSelectors: ['#amount'],
+    upButtonSelectors: ['.up-btn'],
+    downButtonSelectors: ['.down-btn'],
   },
   gameBallRadheExch: {
-    amountSelector: 'input[name="stake"]',
-    upButtonSelector: '[data-action="up"]',
-    downButtonSelector: '[data-action="down"]',
+    amountSelectors: ['input[name="stake"]'],
+    upButtonSelectors: ['[data-action="up"]'],
+    downButtonSelectors: ['[data-action="down"]'],
   },
   gameBallIceExch: {
-    amountSelector: '.stake-field',
-    upButtonSelector: '.action-up',
-    downButtonSelector: '.action-down',
+    amountSelectors: ['.stake-field'],
+    upButtonSelectors: ['.action-up'],
+    downButtonSelectors: ['.action-down'],
   },
   gameBallLotusDollar: {
-    amountSelector: '#stakeAmount',
-    upButtonSelector: '#btnUp',
-    downButtonSelector: '#btnDown',
+    amountSelectors: ['#stakeAmount'],
+    upButtonSelectors: ['#btnUp'],
+    downButtonSelectors: ['#btnDown'],
+  },
+  communnTest: {
+    amountSelectors: ['input[placeholder="Enter amount"]'],
+    upButtonSelectors: ['button[type="submit"]'],
+    downButtonSelectors: ['button[type="submit"]'],
   },
 };

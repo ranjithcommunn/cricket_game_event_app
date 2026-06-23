@@ -1,7 +1,7 @@
 import { WebViewMessageEvent } from 'react-native-webview';
 import { SelectorProfile } from '../config/selectorProfiles';
 import { Direction } from '../types';
-import { buildInjectionScript } from './buildInjectionScript';
+import { buildFillAmountScript, buildClickButtonScript } from './buildInjectionScript';
 import { getWebViewRef } from './webviewRefRegistry';
 import { AutomationMessage, AutomationResult } from './types';
 
@@ -17,11 +17,7 @@ const pendingRequests = new Map<string, PendingRequest>();
 let requestCounter = 0;
 const generateRequestId = (): string => `req_${Date.now()}_${requestCounter++}`;
 
-export const triggerAutomation = (
-  profile: SelectorProfile,
-  stake: number,
-  direction: Direction
-): Promise<AutomationResult> => {
+const runScript = (script: string, requestId: string): Promise<AutomationResult> => {
   return new Promise((resolve) => {
     const webview = getWebViewRef();
     if (!webview) {
@@ -29,18 +25,29 @@ export const triggerAutomation = (
       return;
     }
 
-    const requestId = generateRequestId();
-
     const timeoutHandle = setTimeout(() => {
       pendingRequests.delete(requestId);
       resolve({ success: false, message: 'Automation timed out waiting for page response' });
     }, RESPONSE_TIMEOUT_MS);
 
     pendingRequests.set(requestId, { resolve, timeoutHandle });
-
-    const script = buildInjectionScript(requestId, profile, stake, direction);
     webview.injectJavaScript(script);
   });
+};
+
+/** Pre-fills the amount field — call once when the WebView finishes loading. */
+export const fillAmount = (profile: SelectorProfile, stake: number): Promise<AutomationResult> => {
+  const requestId = generateRequestId();
+  const script = buildFillAmountScript(requestId, profile.amountSelectors, stake);
+  return runScript(script, requestId);
+};
+
+/** Clicks the direction's button only — call on a matching signal. */
+export const triggerAutomation = (profile: SelectorProfile, direction: Direction): Promise<AutomationResult> => {
+  const requestId = generateRequestId();
+  const buttonSelectors = direction === 'up' ? profile.upButtonSelectors : profile.downButtonSelectors;
+  const script = buildClickButtonScript(requestId, buttonSelectors);
+  return runScript(script, requestId);
 };
 
 export const handleWebViewMessage = (event: WebViewMessageEvent): void => {

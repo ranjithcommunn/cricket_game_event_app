@@ -6,7 +6,9 @@ import { HomeStackParamList } from '../../navigation/types';
 import { useAppDispatch } from '../../store/hooks';
 import { setActiveWebView } from '../../store/activeWebViewSlice';
 import { setWebViewRef } from '../../automation/webviewRefRegistry';
-import { handleWebViewMessage } from '../../automation/automationEngine';
+import { handleWebViewMessage, fillAmount } from '../../automation/automationEngine';
+import { useSettingsQuery } from '../../api/settingsApi';
+import { SELECTOR_PROFILE_REGISTRY } from '../../config/selectorProfiles';
 
 type Props = NativeStackScreenProps<HomeStackParamList, 'WebViewScreen'>;
 
@@ -14,6 +16,7 @@ const WebViewScreen: React.FC<Props> = ({ route, navigation }) => {
   const { type, url } = route.params;
   const dispatch = useAppDispatch();
   const webviewRef = useRef<WebView>(null);
+  const { data: settings } = useSettingsQuery();
 
   useEffect(() => {
     navigation.setOptions({ title: url });
@@ -26,6 +29,14 @@ const WebViewScreen: React.FC<Props> = ({ route, navigation }) => {
   const handleLoadEnd = () => {
     setWebViewRef(webviewRef.current);
     dispatch(setActiveWebView({ type, url }));
+
+    // Pre-fill the amount as soon as the page is ready — don't wait for a
+    // signal. Only the button click should be gated on a matching signal.
+    const selectorKey = settings?.selectorKeys?.[type];
+    const profile = selectorKey ? SELECTOR_PROFILE_REGISTRY[selectorKey] : undefined;
+    if (settings && profile) {
+      fillAmount(profile, settings.defaultStake);
+    }
   };
 
   useEffect(() => {

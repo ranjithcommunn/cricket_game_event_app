@@ -30,7 +30,7 @@ export const useSignalAutomation = (): void => {
     if (lastSignal.signal !== settings.direction) return;
     if (!activeType) return;
 
-    const selectorKey = settings.selectorKeys[activeType];
+    const selectorKey = settings.selectorKeys?.[activeType];
     if (!selectorKey) {
       console.warn(`No selector key configured for Type "${activeType}"`);
       return;
@@ -42,7 +42,7 @@ export const useSignalAutomation = (): void => {
       return;
     }
 
-    triggerAutomation(profile, settings.defaultStake, lastSignal.signal).then((result) => {
+    triggerAutomation(profile, lastSignal.signal).then((result) => {
       dispatch(setLastTriggerResult(result));
       if (!result.success) {
         console.warn('Automation trigger failed:', result.message);
