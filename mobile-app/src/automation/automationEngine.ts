@@ -35,7 +35,13 @@ const runScript = (script: string, requestId: string): Promise<AutomationResult>
   });
 };
 
-/** Pre-fills the amount field — call once when the WebView finishes loading. */
+/**
+ * Starts a persistent background watcher for the amount field — call once
+ * when the WebView finishes loading. The returned promise resolves as soon
+ * as the watcher starts (not when a value is actually filled), since some
+ * sites only render the field after the User manually opens a bet slip,
+ * well after load.
+ */
 export const fillAmount = (profile: SelectorProfile, stake: number): Promise<AutomationResult> => {
   const requestId = generateRequestId();
   const script = buildFillAmountScript(requestId, profile.amountSelectors, stake);

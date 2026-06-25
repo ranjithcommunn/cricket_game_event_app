@@ -52,16 +52,26 @@ const POLL_HELPERS = `
   }
 `;
 
+const WATCHER_INTERVAL_MS = 1000;
+
 /**
- * Fills (but does not submit) the amount field. Run once when the WebView
- * finishes loading, independent of any signal, so the field is already
- * populated and visibly ready before the admin ever broadcasts.
+ * Starts (or updates) a persistent background watcher for the amount field —
+ * injected once on WebView load, but keeps running for the life of the page,
+ * not just a bounded few seconds. Some sites (exchange-style betting UIs)
+ * only render the amount field after the User manually opens a bet slip,
+ * which can happen well after onLoadEnd — a bounded one-shot poll would give
+ * up long before that ever happens.
+ *
+ * Only fills when the field is at its untouched default (empty or "0"), so
+ * it doesn't fight a stake the User deliberately typed in themselves; a
+ * freshly-opened bet slip on these sites resets to "0", which is what
+ * triggers the next auto-fill.
  */
 export const buildFillAmountScript = (requestId: string, amountSelectors: string[], stake: number): string => `
 (function () {
   var requestId = ${JSON.stringify(requestId)};
-  var amountSelector = ${JSON.stringify(amountSelectors)};
-  var stake = ${JSON.stringify(stake)};
+  var amountSelectors = ${JSON.stringify(amountSelectors)};
+  window.__cricketTargetStake = ${JSON.stringify(stake)};
   ${POLL_HELPERS}
 
   function setReactValue(el, value) {
@@ -79,16 +89,29 @@ export const buildFillAmountScript = (requestId: string, amountSelectors: string
     }
   }
 
-  findElement(amountSelector)
-    .then(function (amountEl) {
-      setReactValue(amountEl, stake);
-      amountEl.dispatchEvent(new Event('input', { bubbles: true }));
-      amountEl.dispatchEvent(new Event('change', { bubbles: true }));
-      report(true, 'Amount pre-filled with ' + stake);
-    })
-    .catch(function (err) {
-      report(false, err && err.message ? err.message : 'Pre-fill failed');
-    });
+  if (window.__cricketFillWatcherActive) {
+    report(true, 'Background amount watcher already running, target stake updated');
+    return;
+  }
+  window.__cricketFillWatcherActive = true;
+
+  setInterval(function () {
+    var el = queryFirstMatch(amountSelectors);
+    if (!el) return;
+
+    var current = el.value;
+    var isUntouched = current === '' || current === null || Number(current) === 0;
+    if (!isUntouched) return;
+
+    var target = window.__cricketTargetStake;
+    if (String(current) === String(target)) return;
+
+    setReactValue(el, target);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  }, ${WATCHER_INTERVAL_MS});
+
+  report(true, 'Background amount watcher started');
 })();
 true;
 `;
