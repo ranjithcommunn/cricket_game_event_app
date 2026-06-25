@@ -99,6 +99,15 @@ export const SELECTOR_PROFILE_REGISTRY: Record<string, SelectorProfile> = {
     upButtonSelectors: ['#btnUp'],
     downButtonSelectors: ['#btnDown'],
   },
+  // lordsx.com (Lords Exch) — shadcn/ui Tailwind app with no semantic
+  // classes or ids on either element, so scoped via the one stable
+  // attribute available: the input's placeholder text and the button's
+  // shadcn data-slot/data-variant attributes.
+  gameBallLordsExch: {
+    amountSelectors: ['input[placeholder="Enter Stake"]'],
+    upButtonSelectors: ['button[data-slot="button"][data-variant="secondary"]'],
+    downButtonSelectors: ['button[data-slot="button"][data-variant="secondary"]'],
+  },
   communnTest: {
     amountSelectors: ['input[placeholder="Enter amount"]'],
     upButtonSelectors: ['button[type="submit"]'],
