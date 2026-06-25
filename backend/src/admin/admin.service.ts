@@ -1,9 +1,66 @@
+import bcrypt from 'bcryptjs';
 import { UserModel } from '../users/user.model';
 import { ActivityLogModel } from '../logs/activityLog.model';
 import { SignalLogModel } from '../signals/signal.model';
 import { isOnline } from '../socket/onlineUsers';
+import { AppError } from '../utils/AppError';
+import { CreateUserInput, SetUserStatusInput } from './admin.validation';
 
 const LOG_LIMIT = 100;
+const PASSWORD_HASH_ROUNDS = 10;
+
+export const createUser = async (input: CreateUserInput) => {
+  const existing = await UserModel.findOne({ username: input.username });
+  if (existing) {
+    throw new AppError('Username already taken', 409);
+  }
+
+  const passwordHash = await bcrypt.hash(input.password, PASSWORD_HASH_ROUNDS);
+  const user = await UserModel.create({
+    name: input.name,
+    username: input.username,
+    passwordHash,
+    role: input.role,
+    status: 'active',
+  });
+
+  return {
+    id: user._id.toString(),
+    name: user.name,
+    username: user.username,
+    role: user.role,
+    status: user.status,
+    createdAt: user.createdAt,
+    isOnline: false,
+  };
+};
+
+export const setUserStatus = async (userId: string, input: SetUserStatusInput) => {
+  const user = await UserModel.findById(userId);
+  if (!user) {
+    throw new AppError('User not found', 404);
+  }
+  if (user.role === 'SUPER_ADMIN') {
+    throw new AppError('Cannot change status of a Super Admin account', 403);
+  }
+
+  user.status = input.status;
+  if (input.status === 'inactive') {
+    // Force any existing session to require a fresh login.
+    user.refreshTokenHash = null;
+  }
+  await user.save();
+
+  return {
+    id: user._id.toString(),
+    name: user.name,
+    username: user.username,
+    role: user.role,
+    status: user.status,
+    createdAt: user.createdAt,
+    isOnline: isOnline(user._id.toString()),
+  };
+};
 
 export const listUsersWithStatus = async () => {
   const users = await UserModel.find().select('-passwordHash -refreshTokenHash').sort({ createdAt: -1 });

@@ -41,6 +41,33 @@ export const useAdminLogsQuery = () =>
     refetchInterval: 5000,
   });
 
+export const useCreateUserMutation = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: {
+      name: string;
+      username: string;
+      password: string;
+      role: 'ADMIN' | 'USER';
+    }): Promise<AdminUser> => {
+      const response = await api.post('/admin/users', input);
+      return response.data.user;
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['admin', 'users'] }),
+  });
+};
+
+export const useSetUserStatusMutation = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, status }: { id: string; status: 'active' | 'inactive' }): Promise<AdminUser> => {
+      const response = await api.patch(`/admin/users/${id}/status`, { status });
+      return response.data.user;
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['admin', 'users'] }),
+  });
+};
+
 export const useClearActivityLogsMutation = () => {
   const queryClient = useQueryClient();
   return useMutation({
