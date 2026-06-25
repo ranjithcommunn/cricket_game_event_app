@@ -4,6 +4,13 @@ import { Text, TextInput, ActivityIndicator, Snackbar } from 'react-native-paper
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSettingsQuery, useUpdateSettingsMutation } from '../../api/settingsApi';
 import { TYPE_TILES, TypeKey } from '../../config/types';
+
+// All Panel / New World / World 777 share one Selector Key by design (per
+// PRD §2.3) — same automation template, no reason to make the User type the
+// same value into three separate rows.
+const GROUPED_TYPE_KEYS: TypeKey[] = ['allPanel', 'newWorld', 'world777'];
+const GROUPED_LABEL = 'AllPanel / NewWorld / World777';
+const UNGROUPED_TILES = TYPE_TILES.filter((tile) => !GROUPED_TYPE_KEYS.includes(tile.key));
 import { Direction, UserSettings } from '../../types';
 import { colors, gradients, radius, spacing, typography, shadow } from '../../theme/tokens';
 
@@ -27,6 +34,16 @@ const SettingsScreen: React.FC = () => {
       setSelectorKeys(settings.selectorKeys ?? {});
     }
   }, [settings]);
+
+  const handleGroupedSelectorChange = (value: string) => {
+    setSelectorKeys((prev) => {
+      const next = { ...prev };
+      GROUPED_TYPE_KEYS.forEach((key) => {
+        next[key] = value;
+      });
+      return next;
+    });
+  };
 
   const handleSave = () => {
     const payload: UserSettings = {
@@ -107,8 +124,20 @@ const SettingsScreen: React.FC = () => {
 
         <Text style={styles.sectionHeading}>Selector Keys (per Type)</Text>
         <View style={styles.card}>
-          {TYPE_TILES.map((tile, index) => (
-            <View key={tile.key} style={[styles.selectorRow, index === 0 && styles.selectorRowFirst]}>
+          <View style={[styles.selectorRow, styles.selectorRowFirst]}>
+            <Text style={styles.selectorLabel}>{GROUPED_LABEL}</Text>
+            <TextInput
+              mode="outlined"
+              dense
+              placeholder="e.g. gameball"
+              value={selectorKeys?.[GROUPED_TYPE_KEYS[0]] ?? ''}
+              onChangeText={handleGroupedSelectorChange}
+              style={styles.selectorInput}
+              outlineStyle={styles.inputOutline}
+            />
+          </View>
+          {UNGROUPED_TILES.map((tile) => (
+            <View key={tile.key} style={styles.selectorRow}>
               <Text style={styles.selectorLabel}>{tile.label}</Text>
               <TextInput
                 mode="outlined"
