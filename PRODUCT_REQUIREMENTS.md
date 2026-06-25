@@ -32,13 +32,20 @@ Admin's *only* job: watch the match and press a button. No tabs, no other screen
 Separate login, separate role, two tabs — analytics only:
 
 1. **Users tab** — stat cards (Total Users, Online, Offline) plus the full list of registered
-   Users with live online/offline status.
+   Admin/User accounts with live online/offline status. From here Super Admin can:
+   - **Add a new Admin or User account** (name, username, password, role) — no public self-signup,
+     account creation is Super Admin-only.
+   - **Activate / deactivate** any Admin or User account via a toggle. An inactive account cannot
+     log in (enforced server-side at `/auth/login` and `/auth/refresh` — `status !== 'active'`
+     rejects with the same generic "Invalid credentials" error as a wrong password, and any
+     outstanding refresh token is revoked immediately on deactivation). Super Admin accounts
+     themselves cannot be deactivated through this screen.
 2. **Activity tab** — a merged activity feed: logins, settings changes, URL added/deleted, and
    signal broadcasts.
 
 Super Admin **cannot** trigger Up/Down signals — that stays exclusive to the Admin role, enforced
 server-side (`requireRole('ADMIN')` for the signal endpoints/socket events, `requireRole('SUPER_ADMIN')`
-for the analytics endpoints). Two separate concerns, two separate accounts.
+for the analytics and user-management endpoints). Two separate concerns, two separate accounts.
 
 ---
 
