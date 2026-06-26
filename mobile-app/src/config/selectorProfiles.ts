@@ -41,6 +41,10 @@ export const SELECTOR_PROFILE_REGISTRY: Record<string, SelectorProfile> = {
     // wrapper rather than the input/button's own classes, since those toggle
     // between valid/invalid state (e.g. "bets-disabled" vs "bets") and
     // aren't reliable to match on directly.
+    // 'input[id^="bet-stake-"]' = confirmed real selector on sky24x7.co; its
+    // Place Bet button already matches the existing 'button.btn-send'
+    // fallback (same as t10exchange). The id has a per-selection numeric
+    // suffix (bet-stake-0, bet-stake-1, ...), hence the prefix match.
     // The Back/Lay direction choice happens when the User manually taps an
     // odds cell to open the bet slip, *before* our automation runs — by the
     // time a signal arrives, only the Place Bet click is left to automate,
@@ -55,6 +59,7 @@ export const SELECTOR_PROFILE_REGISTRY: Record<string, SelectorProfile> = {
       '#dcModalInput',
       'input.bs_stakes_i',
       'td.col-stake input',
+      'input[id^="bet-stake-"]',
     ],
     upButtonSelectors: [
       '.bet-up-btn',
