@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Cricket Betting",
+    "name": "Cricket Game",
     "slug": "cricket-betting",
     "version": "1.0.0",
     "sdkVersion": "54.0.0",
@@ -40,11 +40,15 @@
       "favicon": "./assets/favicon.png"
     },
     "extra": {
-      "serverUrl": "https://apicricket.umakula.com"
+      "serverUrl": "https://apicricket.umakula.com",
+      "eas": {
+        "projectId": "c02f20d9-2528-48ce-9d9d-2439ed96b3d6"
+      }
     },
     "plugins": [
       "expo-secure-store",
       "./plugins/withVolumeButtons.js"
-    ]
+    ],
+    "owner": "ranjithcommunn"
   }
 }
