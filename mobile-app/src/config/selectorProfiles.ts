@@ -45,6 +45,23 @@ export const SELECTOR_PROFILE_REGISTRY: Record<string, SelectorProfile> = {
     // Place Bet button already matches the existing 'button.btn-send'
     // fallback (same as t10exchange). The id has a per-selection numeric
     // suffix (bet-stake-0, bet-stake-1, ...), hence the prefix match.
+    // 'input.bet-amt' / '.btn-place-bet' = confirmed real selectors on
+    // r777.us. The Place Bet element is actually a <span>, not a <button> —
+    // .click() still works fine on it. Its id="test" looked like a leftover
+    // dev placeholder, so matched via the class instead.
+    // '.place-bet-stake input.form-control' / '.place-bet-action-buttons
+    // button.btn-success' = confirmed real selectors on nitinn247.com.
+    // Scoped via the structural wrapper since the input/button only use
+    // generic Bootstrap classes that could clash with unrelated elements.
+    // 'input[placeholder^="Min Stake"]' / 'button.btn-placebet' = confirmed
+    // real selectors on khalifa365.com (Angular app; the input has no
+    // id/unique class at all, matched via its placeholder prefix instead in
+    // case the exact min-stake number in it varies by market).
+    // '.bet-amount-box input.form-control' / '.place-bet-btn button.btn-
+    // primary' = confirmed real selectors on silverbet777.club. Scoped via
+    // the wrapper since the button's "btn-primary" class alone would also
+    // exist on plenty of other unrelated buttons site-wide, and the
+    // sibling "Clear" button uses "btn-danger" so scoping avoids ambiguity.
     // The Back/Lay direction choice happens when the User manually taps an
     // odds cell to open the bet slip, *before* our automation runs — by the
     // time a signal arrives, only the Place Bet click is left to automate,
@@ -60,6 +77,10 @@ export const SELECTOR_PROFILE_REGISTRY: Record<string, SelectorProfile> = {
       'input.bs_stakes_i',
       'td.col-stake input',
       'input[id^="bet-stake-"]',
+      'input.bet-amt',
+      '.place-bet-stake input.form-control',
+      'input[placeholder^="Min Stake"]',
+      '.bet-amount-box input.form-control',
     ],
     upButtonSelectors: [
       '.bet-up-btn',
@@ -70,6 +91,10 @@ export const SELECTOR_PROFILE_REGISTRY: Record<string, SelectorProfile> = {
       'button.dcPlaceBetBtn',
       'button.bs_pb',
       '.bets-btn button[type="submit"]',
+      '.btn-place-bet',
+      '.place-bet-action-buttons button.btn-success',
+      'button.btn-placebet',
+      '.place-bet-btn button.btn-primary',
       'button[type="submit"]',
     ],
     downButtonSelectors: [
@@ -81,6 +106,10 @@ export const SELECTOR_PROFILE_REGISTRY: Record<string, SelectorProfile> = {
       'button.dcPlaceBetBtn',
       'button.bs_pb',
       '.bets-btn button[type="submit"]',
+      '.btn-place-bet',
+      '.place-bet-action-buttons button.btn-success',
+      'button.btn-placebet',
+      '.place-bet-btn button.btn-primary',
       'button[type="submit"]',
     ],
   },
