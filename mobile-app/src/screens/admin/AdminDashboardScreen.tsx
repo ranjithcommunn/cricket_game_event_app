@@ -1,6 +1,6 @@
-import React, { useCallback } from 'react';
-import { View, StyleSheet, TouchableOpacity, Platform } from 'react-native';
-import { Text } from 'react-native-paper';
+import React, { useCallback, useState } from 'react';
+import { View, StyleSheet, TouchableOpacity, Platform, Pressable } from 'react-native';
+import { Text, IconButton } from 'react-native-paper';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppSelector } from '../../store/hooks';
@@ -15,9 +15,16 @@ const AdminDashboardScreen: React.FC = () => {
   const isConnected = useAppSelector((state) => state.signal.isConnected);
   const { emitSignal, lastAck } = useSocket(true);
   const insets = useSafeAreaInsets();
+  const [isHidden, setIsHidden] = useState(false);
 
   const handleVolumeButton = useCallback((direction: Direction) => emitSignal(direction), [emitSignal]);
   useVolumeButtons(handleVolumeButton);
+
+  // Volume buttons keep working while hidden — useVolumeButtons above is a
+  // plain effect, not tied to what's rendered below.
+  if (isHidden) {
+    return <Pressable style={styles.hiddenScreen} onPress={() => setIsHidden(false)} />;
+  }
 
   return (
     <LinearGradient colors={gradients.background} style={[styles.container, { paddingTop: insets.top + spacing.lg }]}>
@@ -26,7 +33,10 @@ const AdminDashboardScreen: React.FC = () => {
           <Text style={styles.title}>Admin Panel</Text>
           <Text style={styles.subtitle}>{user?.name}</Text>
         </View>
-        <LogoutButton />
+        <View style={styles.headerActions}>
+          <IconButton icon="eye-off-outline" iconColor={colors.textPrimary} onPress={() => setIsHidden(true)} />
+          <LogoutButton />
+        </View>
       </View>
 
       <View style={styles.statusPill}>
@@ -98,6 +108,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  hiddenScreen: {
+    flex: 1,
+    backgroundColor: '#000000',
   },
   title: { ...typography.title },
   subtitle: { ...typography.body, marginTop: 2 },
