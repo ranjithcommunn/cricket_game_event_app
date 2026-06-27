@@ -68,6 +68,14 @@ export const useSetUserStatusMutation = () => {
   });
 };
 
+export const useSetUserPasswordMutation = () => {
+  return useMutation({
+    mutationFn: async ({ id, password }: { id: string; password: string }): Promise<void> => {
+      await api.patch(`/admin/users/${id}/password`, { password });
+    },
+  });
+};
+
 export const useClearActivityLogsMutation = () => {
   const queryClient = useQueryClient();
   return useMutation({

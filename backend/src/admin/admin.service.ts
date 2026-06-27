@@ -4,7 +4,7 @@ import { ActivityLogModel } from '../logs/activityLog.model';
 import { SignalLogModel } from '../signals/signal.model';
 import { isOnline } from '../socket/onlineUsers';
 import { AppError } from '../utils/AppError';
-import { CreateUserInput, SetUserStatusInput } from './admin.validation';
+import { CreateUserInput, SetUserPasswordInput, SetUserStatusInput } from './admin.validation';
 
 const LOG_LIMIT = 100;
 const PASSWORD_HASH_ROUNDS = 10;
@@ -60,6 +60,21 @@ export const setUserStatus = async (userId: string, input: SetUserStatusInput) =
     createdAt: user.createdAt,
     isOnline: isOnline(user._id.toString()),
   };
+};
+
+export const setUserPassword = async (userId: string, input: SetUserPasswordInput): Promise<void> => {
+  const user = await UserModel.findById(userId);
+  if (!user) {
+    throw new AppError('User not found', 404);
+  }
+  if (user.role === 'SUPER_ADMIN') {
+    throw new AppError('Cannot change the password of a Super Admin account', 403);
+  }
+
+  user.passwordHash = await bcrypt.hash(input.password, PASSWORD_HASH_ROUNDS);
+  // Force any existing session to require a fresh login with the new password.
+  user.refreshTokenHash = null;
+  await user.save();
 };
 
 export const listUsersWithStatus = async () => {

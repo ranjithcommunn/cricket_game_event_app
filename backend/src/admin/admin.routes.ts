@@ -6,6 +6,7 @@ import {
   createUserHandler,
   getLogsHandler,
   listUsersHandler,
+  setUserPasswordHandler,
   setUserStatusHandler,
 } from './admin.controller';
 
@@ -83,6 +84,37 @@ adminRouter.post('/admin/users', requireAuth, requireRole('SUPER_ADMIN'), create
  *         description: Not found
  */
 adminRouter.patch('/admin/users/:id/status', requireAuth, requireRole('SUPER_ADMIN'), setUserStatusHandler);
+
+/**
+ * @openapi
+ * /admin/users/{id}/password:
+ *   patch:
+ *     summary: Change an Admin/User account's password (super admin only)
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [password]
+ *             properties:
+ *               password: { type: string }
+ *     responses:
+ *       200:
+ *         description: Password updated
+ *       403:
+ *         description: Cannot change a Super Admin account
+ *       404:
+ *         description: Not found
+ */
+adminRouter.patch('/admin/users/:id/password', requireAuth, requireRole('SUPER_ADMIN'), setUserPasswordHandler);
 
 /**
  * @openapi

@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import { View, StyleSheet, FlatList, TouchableOpacity, Modal, Alert } from 'react-native';
-import { Text, ActivityIndicator, TextInput, Switch, Snackbar } from 'react-native-paper';
+import { Text, ActivityIndicator, TextInput, Switch, Snackbar, IconButton } from 'react-native-paper';
 import { LinearGradient } from 'expo-linear-gradient';
 import {
   useAdminUsersQuery,
   useCreateUserMutation,
   useSetUserStatusMutation,
+  useSetUserPasswordMutation,
   AdminUser,
 } from '../../api/adminApi';
 import { useAppSelector } from '../../store/hooks';
@@ -27,6 +28,7 @@ const UsersScreen: React.FC = () => {
   const currentUser = useAppSelector((state) => state.auth.user);
   const createUserMutation = useCreateUserMutation();
   const setStatusMutation = useSetUserStatusMutation();
+  const setPasswordMutation = useSetUserPasswordMutation();
 
   const [modalVisible, setModalVisible] = useState(false);
   const [name, setName] = useState('');
@@ -34,6 +36,10 @@ const UsersScreen: React.FC = () => {
   const [password, setPassword] = useState('');
   const [role, setRole] = useState<'ADMIN' | 'USER'>('USER');
   const [error, setError] = useState<string | null>(null);
+
+  const [passwordTargetUser, setPasswordTargetUser] = useState<AdminUser | null>(null);
+  const [newPassword, setNewPassword] = useState('');
+  const [passwordError, setPasswordError] = useState<string | null>(null);
   const [snackbar, setSnackbar] = useState<{ visible: boolean; message: string; isError: boolean }>({
     visible: false,
     message: '',
@@ -103,6 +109,28 @@ const UsersScreen: React.FC = () => {
     );
   };
 
+  const handleChangePassword = () => {
+    if (!passwordTargetUser) return;
+    setPasswordError(null);
+    if (newPassword.length < 6) {
+      setPasswordError('Password must be at least 6 characters');
+      return;
+    }
+    setPasswordMutation.mutate(
+      { id: passwordTargetUser.id, password: newPassword },
+      {
+        onSuccess: () => {
+          setSnackbar({ visible: true, message: `Password changed for ${passwordTargetUser.name}`, isError: false });
+          setPasswordTargetUser(null);
+          setNewPassword('');
+        },
+        onError: (err: any) => {
+          setPasswordError(err.response?.data?.error ?? 'Failed to change password');
+        },
+      }
+    );
+  };
+
   return (
     <LinearGradient colors={gradients.background} style={styles.container}>
       {currentUser && <Text style={styles.greeting}>Hi, {currentUser.name}</Text>}
@@ -147,6 +175,15 @@ const UsersScreen: React.FC = () => {
                   {item.status === 'active' ? 'Active' : 'Inactive'}
                 </Text>
               </View>
+              <IconButton
+                icon="key-outline"
+                iconColor={colors.accent}
+                onPress={() => {
+                  setPasswordTargetUser(item);
+                  setNewPassword('');
+                  setPasswordError(null);
+                }}
+              />
               <Switch
                 value={item.status === 'active'}
                 onValueChange={() => handleToggleStatus(item)}
@@ -235,6 +272,52 @@ const UsersScreen: React.FC = () => {
                     <ActivityIndicator color={colors.textPrimary} />
                   ) : (
                     <Text style={styles.createButtonText}>Create</Text>
+                  )}
+                </LinearGradient>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal
+        visible={passwordTargetUser !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPasswordTargetUser(null)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Change Password</Text>
+            <Text style={styles.label}>{passwordTargetUser?.name} ({passwordTargetUser?.username})</Text>
+
+            <Text style={styles.label}>New Password</Text>
+            <TextInput
+              mode="outlined"
+              secureTextEntry
+              value={newPassword}
+              onChangeText={setNewPassword}
+              style={styles.input}
+              outlineStyle={styles.inputOutline}
+            />
+
+            {passwordError ? <Text style={styles.error}>{passwordError}</Text> : null}
+
+            <View style={styles.modalActions}>
+              <TouchableOpacity onPress={() => setPasswordTargetUser(null)} style={styles.cancelButton}>
+                <Text style={styles.cancelText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={handleChangePassword}
+                disabled={setPasswordMutation.isPending}
+                activeOpacity={0.85}
+                style={styles.createButtonWrapper}
+              >
+                <LinearGradient colors={gradients.accent} style={styles.createButton}>
+                  {setPasswordMutation.isPending ? (
+                    <ActivityIndicator color={colors.textPrimary} />
+                  ) : (
+                    <Text style={styles.createButtonText}>Save</Text>
                   )}
                 </LinearGradient>
               </TouchableOpacity>

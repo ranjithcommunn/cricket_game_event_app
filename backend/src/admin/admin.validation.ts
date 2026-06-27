@@ -18,5 +18,10 @@ export const setUserStatusSchema = z.object({
   status: z.enum(['active', 'inactive']),
 });
 
+export const setUserPasswordSchema = z.object({
+  password: z.string().min(6, 'Password must be at least 6 characters'),
+});
+
 export type CreateUserInput = z.infer<typeof createUserSchema>;
 export type SetUserStatusInput = z.infer<typeof setUserStatusSchema>;
+export type SetUserPasswordInput = z.infer<typeof setUserPasswordSchema>;

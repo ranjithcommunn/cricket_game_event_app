@@ -5,9 +5,15 @@ import {
   createUser,
   getRecentLogs,
   listUsersWithStatus,
+  setUserPassword,
   setUserStatus,
 } from './admin.service';
-import { createUserSchema, setUserStatusSchema, userIdParamSchema } from './admin.validation';
+import {
+  createUserSchema,
+  setUserPasswordSchema,
+  setUserStatusSchema,
+  userIdParamSchema,
+} from './admin.validation';
 
 export const listUsersHandler = async (_req: Request, res: Response, next: NextFunction) => {
   try {
@@ -34,6 +40,17 @@ export const setUserStatusHandler = async (req: Request, res: Response, next: Ne
     const input = setUserStatusSchema.parse(req.body);
     const user = await setUserStatus(id, input);
     res.json({ success: true, user });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const setUserPasswordHandler = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { id } = userIdParamSchema.parse(req.params);
+    const input = setUserPasswordSchema.parse(req.body);
+    await setUserPassword(id, input);
+    res.json({ success: true, message: 'Password updated' });
   } catch (err) {
     next(err);
   }
