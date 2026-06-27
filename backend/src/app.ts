@@ -16,6 +16,13 @@ import { adminRouter } from './admin/admin.routes';
 export const createApp = (): Express => {
   const app = express();
 
+  // Hostinger (and most shared-hosting Node setups) front the app with their
+  // own reverse proxy, which sets X-Forwarded-For. Without this, express
+  // doesn't trust that header and express-rate-limit can't tell real client
+  // IPs apart — every request would key off the proxy's IP, so one heavy
+  // user could trip the rate limiter for everyone.
+  app.set('trust proxy', 1);
+
   app.use(helmet());
   app.use(cors({ origin: env.CORS_ORIGIN, credentials: true }));
   app.use(express.json());
