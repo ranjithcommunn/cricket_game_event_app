@@ -19,6 +19,10 @@ Admin's *only* job: watch the match and press a button. No tabs, no other screen
   - **Up** (Volume Up / signal "1")
   - **Down** (Volume Down / signal "0")
 - Pressing either button instantly broadcasts that signal to all connected Users in real time.
+- A header icon lets Admin **hide** the screen instantly — it switches to a plain solid-black
+  full-screen view with nothing visible at all (no header, no buttons). Tapping anywhere on that
+  black screen **shows** the normal screen again. Physical volume-button signal triggering keeps
+  working the entire time the screen is hidden.
 - Admin does not manage Settings, URLs, or Analytics — those belong to User and Super Admin
   respectively. (Analytics briefly lived under Admin during initial build, then was split out
   into its own Super Admin role per product decision — see §1a.)
@@ -40,6 +44,9 @@ Separate login, separate role, two tabs — analytics only:
      rejects with the same generic "Invalid credentials" error as a wrong password, and any
      outstanding refresh token is revoked immediately on deactivation). Super Admin accounts
      themselves cannot be deactivated through this screen.
+   - **Change an account's password** via a key icon per row (min 6 characters). Also revokes
+     that account's outstanding refresh token, forcing a fresh login with the new password. Same
+     Super-Admin-account exemption as deactivation.
 2. **Activity tab** — a merged activity feed: logins, settings changes, URL added/deleted, and
    signal broadcasts.
 
@@ -73,11 +80,14 @@ After login, User has three tabs:
   this User reacts to. (Only one direction is active at a time.)
 - **Game** — currently **"ball" only** (no other option in scope for now)
 - **Per-Type Selector Key** — one identifier field per supported Type, e.g.:
-  - All Panel / New World / World 777 → `gameball`
+  - **All Panel / New World / World 777 share a single combined field** (one row in the UI,
+    typically `gameball`) — these three Types were always meant to share one key per the original
+    decision below, and Settings now renders them as one input instead of three independent ones.
   - NOH 555 → `gameballNoH777`
   - Radhe Exchange → `gameBallRadheExch`
   - Ice Exchange → `gameBallIceExch`
   - Lotus $ → `gameBallLotusDollar`
+  - Lords Exchange → `gameBallLordsExch`
   - (extendable per Type as more site types are added)
   - These keys tell the automation script which element(s) to target on that specific site's
     page, since each site's page structure is different.
@@ -159,3 +169,25 @@ WebView — not for all saved URLs simultaneously, and not while the app is back
 - **User account creation:** Admin/manual only — no public self-signup screen. Users are created
   via the seed script or an admin-only creation flow, same approach as the two test accounts
   created earlier. The Login screen only authenticates existing accounts.
+- **Real-site selector coverage:** the `gameball` key's fallback list has been verified against
+  14+ real betting-exchange sites (read-only DOM inspection, never an actual bet submitted during
+  verification) — most turned out to share a small number of common white-label templates, so one
+  fallback list covers many domains at once. If a covered site's frontend changes later, that
+  specific site's automation can silently stop working (no crash, just no auto-fill/click) until
+  its selectors are re-verified and updated in `selectorProfiles.ts`.
+
+---
+
+## 6. Production Deployment
+
+- **Backend** is deployed and live (Hostinger Node.js hosting) — the mobile app's `serverUrl`
+  points at it directly, no LAN IP or same-WiFi requirement for testing.
+- `app.set('trust proxy', 1)` is required for correct rate-limiting behind Hostinger's reverse
+  proxy (it sets `X-Forwarded-For`, which `express-rate-limit` rejects without this).
+  Global `uncaughtException`/`unhandledRejection` handlers log the real error before exiting, so
+  any future crash leaves a clear cause in the logs instead of disappearing silently.
+- **Mobile app** is built as a standalone Android APK via EAS Build (`eas.json` has `production`
+  and `apk` profiles) — distributable directly to test devices without the Play Store. Display
+  name is **"Cricket Game"** (internal slug/package/bundle id unchanged).
+- The app icon is a flat cricket bat + ball glyph in the app's existing brand colors (replacing an
+  earlier placeholder that was a blank image).

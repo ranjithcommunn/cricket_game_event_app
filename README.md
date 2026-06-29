@@ -1,4 +1,4 @@
-# Cricket Game Event App
+# Cricket Game
 
 A real-time cricket game-event broadcasting system. One **Admin** watches a live match and
 signals simple events (**Up** / **Down**) to all connected **Users**. Each User pre-configures
@@ -17,13 +17,18 @@ Up/Down (requires the custom dev client — see [Mobile App](#mobile-app) below)
 on-screen-buttons only, since Apple blocks generic hardware volume-key capture. No other screen,
 no Settings/URL/Analytics access.
 
+A header icon hides the whole screen to a plain solid-black view (nothing visible) — tap anywhere
+on it to bring the screen back. Volume-button signal triggering keeps working the entire time it's
+hidden.
+
 ### Super Admin
 
 Separate login, separate role, two tabs — analytics only:
 - **Users** — stat cards (Total / Online / Offline) plus the full user list with live
-  online/offline status.
+  online/offline status. Can add new Admin/User accounts, activate/deactivate them, and change
+  their passwords.
 - **Activity** — a merged activity feed (logins, settings changes, URL added/deleted, signal
-  broadcasts).
+  broadcasts), with General and Up/Down sub-tabs that can each be cleared independently.
 
 Cannot trigger Up/Down signals — that stays exclusive to Admin.
 
@@ -33,7 +38,8 @@ Cannot trigger Up/Down signals — that stays exclusive to Admin.
   Radhe Exch, Ten Exch, Lotus, Lotus $, Ice Exch, Ice Exch 2). Tapping a Type shows its saved
   URLs; tapping a URL opens it in an in-app WebView.
 - **Settings tab** — Default Stake, Direction (`up`/`down` — the match filter against the
-  Admin's broadcast signal), Game (`ball` only for now), and a Selector Key per Type.
+  Admin's broadcast signal), Game (`ball` only for now), and a Selector Key per Type (All Panel /
+  New World / World 777 share one combined field).
 - **Add URL tab** — save a URL under a Type; saved URLs list with delete.
 - **Core trigger logic** — once a saved URL is open and loaded in the foreground, the app
   immediately auto-fills the Default Stake on that page via injected JavaScript (independent of
@@ -71,7 +77,7 @@ backend/
     settings/    # per-user Default Stake / Direction / Selector Keys
     urls/        # saved URL CRUD
     signals/     # signal broadcast + signal_logs
-    admin/       # user list + merged activity logs (admin-only)
+    admin/       # user list, create/status/password management, merged activity logs (super-admin-only)
     logs/        # generic activity log (logins, settings/url changes)
     socket/      # Socket.IO bootstrap, JWT handshake auth, online-user tracking
     middleware/  # auth/role guards, error handling
@@ -119,7 +125,9 @@ Swagger docs: `http://localhost:9000/api-docs`
 ```bash
 cd mobile-app
 npm install
-# set "extra.serverUrl" in app.json to your machine's LAN IP, e.g. http://192.168.x.x:9000
+# extra.serverUrl in app.json already points at the deployed backend — only
+# change it to your machine's LAN IP (e.g. http://192.168.x.x:9000) if you're
+# running the backend locally instead
 npx expo start
 ```
 
@@ -137,6 +145,21 @@ npx expo run:android   # builds + installs a custom dev client with the volume-b
 
 Then open the installed dev client app (not Expo Go) and connect to the same `expo start`
 session as usual.
+
+## Deployment
+
+- **Backend** runs on Hostinger's Node.js hosting. Behind their reverse proxy,
+  `app.set('trust proxy', 1)` is required for `express-rate-limit` to read the real client IP from
+  `X-Forwarded-For` correctly — without it every request risks being keyed to the proxy's IP
+  instead. Global `uncaughtException`/`unhandledRejection` handlers log the real error before
+  exiting, so a crash always leaves a clear cause in the logs.
+- **Mobile app** builds as a standalone Android APK via EAS:
+  ```bash
+  cd mobile-app
+  eas build --platform android --profile apk
+  ```
+  Produces a directly-installable APK (no Play Store needed) — the download link is printed at
+  the end of the build and also available on the EAS dashboard.
 
 ## Security Notes
 
