@@ -15,4 +15,10 @@ const savedUrlSchema = new Schema<ISavedUrl>({
   createdAt: { type: Date, default: Date.now },
 });
 
+// A user should never have the same URL saved twice — enforced here as the
+// source of truth (catches concurrent double-submits a service-layer
+// pre-check alone can't), with url.service.ts doing the friendly pre-check
+// for the common case.
+savedUrlSchema.index({ userId: 1, url: 1 }, { unique: true });
+
 export const SavedUrlModel = model<ISavedUrl>('SavedUrl', savedUrlSchema);

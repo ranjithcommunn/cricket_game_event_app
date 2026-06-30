@@ -16,12 +16,31 @@ const POLL_HELPERS = `
     }
   }
 
+  function isVisible(el) {
+    var rect = el.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) return false;
+    var style = window.getComputedStyle(el);
+    if (style.display === 'none' || style.visibility === 'hidden') return false;
+    return true;
+  }
+
   function queryFirstMatch(selectors) {
+    // Some sites render duplicate desktop/mobile copies of the same bet
+    // slip simultaneously (one hidden via CSS depending on viewport) —
+    // both match the same selector. document.querySelector alone would
+    // grab whichever comes first in the DOM regardless of which one is
+    // actually on screen, so prefer a genuinely visible match across all
+    // selectors before falling back to "first match found" if nothing
+    // visible exists yet (e.g. still animating in).
+    var fallback = null;
     for (var i = 0; i < selectors.length; i++) {
-      var el = document.querySelector(selectors[i]);
-      if (el) return el;
+      var matches = document.querySelectorAll(selectors[i]);
+      for (var j = 0; j < matches.length; j++) {
+        if (isVisible(matches[j])) return matches[j];
+        if (!fallback) fallback = matches[j];
+      }
     }
-    return null;
+    return fallback;
   }
 
   function findElement(selectors) {
@@ -62,15 +81,30 @@ const WATCHER_INTERVAL_MS = 1000;
  * which can happen well after onLoadEnd — a bounded one-shot poll would give
  * up long before that ever happens.
  *
- * Only fills when the field is at its untouched default (empty or "0"), so
- * it doesn't fight a stake the User deliberately typed in themselves; a
- * freshly-opened bet slip on these sites resets to "0", which is what
- * triggers the next auto-fill.
+ * Tags each element it fills with the value it set, so it doesn't fight a
+ * stake the User deliberately typed in themselves afterward — only refills
+ * when the field's current value still matches its own last-set tag (or has
+ * no tag yet, e.g. a freshly-opened bet slip). Deliberately NOT gated on
+ * "field is empty/0", since not every site resets its bet slip to 0 on
+ * open — some (e.g. playinrace.com) pre-populate it with the site's own
+ * minimum stake, which would otherwise look "already touched" and never get
+ * overwritten with the User's configured stake.
+ *
+ * displaySelectors (optional) mirrors the same fill onto a separate
+ * cosmetic display element — some sites split the amount field into a real
+ * (often hidden) submitted input plus a purely visual element driven by an
+ * on-screen keypad, which our write to the real input doesn't update.
  */
-export const buildFillAmountScript = (requestId: string, amountSelectors: string[], stake: number): string => `
+export const buildFillAmountScript = (
+  requestId: string,
+  amountSelectors: string[],
+  stake: number,
+  displaySelectors: string[] = []
+): string => `
 (function () {
   var requestId = ${JSON.stringify(requestId)};
   var amountSelectors = ${JSON.stringify(amountSelectors)};
+  var displaySelectors = ${JSON.stringify(displaySelectors)};
   window.__cricketTargetStake = ${JSON.stringify(stake)};
   ${POLL_HELPERS}
 
@@ -95,20 +129,64 @@ export const buildFillAmountScript = (requestId: string, amountSelectors: string
   }
   window.__cricketFillWatcherActive = true;
 
+  // Diagnostic: report every element each amount selector matches and its
+  // current value — only when that set changes from the last tick, so it
+  // logs once when a bet slip actually opens (fields appear) and again if
+  // it meaningfully changes, instead of spamming every second or only
+  // checking once at page load before the slip has even been opened.
+  var lastDiagnostic = null;
+  function logDiagnosticIfChanged() {
+    var found = [];
+    for (var i = 0; i < amountSelectors.length; i++) {
+      var matches = document.querySelectorAll(amountSelectors[i]);
+      for (var j = 0; j < matches.length; j++) {
+        found.push(amountSelectors[i] + '[' + j + ']="' + matches[j].value + '"');
+      }
+    }
+    var summary = found.length ? found.join(' | ') : 'no amount selector matched anything';
+    if (summary === lastDiagnostic) return;
+    lastDiagnostic = summary;
+    if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
+      window.ReactNativeWebView.postMessage(JSON.stringify({
+        source: 'cricket-page-debug',
+        kind: 'amount-matches',
+        message: summary
+      }));
+    }
+  }
+
   setInterval(function () {
+    logDiagnosticIfChanged();
     var el = queryFirstMatch(amountSelectors);
     if (!el) return;
 
     var current = el.value;
-    var isUntouched = current === '' || current === null || Number(current) === 0;
-    if (!isUntouched) return;
-
     var target = window.__cricketTargetStake;
     if (String(current) === String(target)) return;
 
+    // Skip if this exact element's value has drifted from what WE last set
+    // it to — that means the User (or the site itself) changed it since,
+    // so don't fight a deliberate edit. An element with no tag yet (a
+    // brand-new bet slip instance, even one pre-populated with the site's
+    // own non-zero default) always gets filled regardless.
+    if (el.__cricketLastSet !== undefined && String(current) !== String(el.__cricketLastSet)) return;
+
     setReactValue(el, target);
+    // Fire every event type a site's framework might be listening on to
+    // recognize the change (React/Angular typically want input/change;
+    // some older jQuery/ng-model setups only re-validate on keyup/blur).
     el.dispatchEvent(new Event('input', { bubbles: true }));
     el.dispatchEvent(new Event('change', { bubbles: true }));
+    el.dispatchEvent(new Event('keyup', { bubbles: true }));
+    el.dispatchEvent(new Event('blur', { bubbles: true }));
+    el.__cricketLastSet = String(target);
+
+    if (displaySelectors.length) {
+      var displayEl = queryFirstMatch(displaySelectors);
+      if (displayEl) {
+        displayEl.textContent = String(target);
+      }
+    }
   }, ${WATCHER_INTERVAL_MS});
 
   report(true, 'Background amount watcher started');
@@ -120,16 +198,52 @@ true;
  * Clicks the direction's button only. Run on a matching signal — the
  * amount is assumed to already be filled by buildFillAmountScript.
  */
-export const buildClickButtonScript = (requestId: string, buttonSelectors: string[]): string => `
+export const buildClickButtonScript = (
+  requestId: string,
+  buttonSelectors: string[],
+  confirmSelectors: string[] = []
+): string => `
 (function () {
   var requestId = ${JSON.stringify(requestId)};
   var buttonSelector = ${JSON.stringify(buttonSelectors)};
+  var confirmSelectors = ${JSON.stringify(confirmSelectors)};
   ${POLL_HELPERS}
+
+  // Some sites show a second "Bet Confirmation" modal with its own separate
+  // confirm button after the main Place Bet click (e.g. lotusbook9.co's
+  // ng-click="modalOptions.ok()" popup). Give it a short window to appear
+  // and auto-click it too. No-ops immediately if this site has no such
+  // modal (confirmSelectors empty) or it never appears within the budget —
+  // never reported as a failure, since the main click already succeeded.
+  function clickConfirmIfPresent() {
+    if (!confirmSelectors.length) return;
+    var attempts = 0;
+    var timer = setInterval(function () {
+      var el = queryFirstMatch(confirmSelectors);
+      attempts += 1;
+      if (el) {
+        clearInterval(timer);
+        el.click();
+      } else if (attempts >= maxRetries) {
+        clearInterval(timer);
+      }
+    }, retryIntervalMs);
+  }
 
   findElement(buttonSelector)
     .then(function (buttonEl) {
+      // Several sites leave the submit button "disabled" until their own
+      // validation logic catches up with our synthetic fill events — and
+      // calling .click() on a disabled button is a browser-level no-op, it
+      // never even fires a click event. Force it enabled right before
+      // clicking so a stale "disabled" never silently swallows the click.
+      if (buttonEl.disabled) {
+        buttonEl.disabled = false;
+      }
+      buttonEl.removeAttribute('disabled');
       buttonEl.click();
       report(true, 'Button clicked');
+      clickConfirmIfPresent();
     })
     .catch(function (err) {
       report(false, err && err.message ? err.message : 'Automation failed');

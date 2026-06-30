@@ -42,14 +42,21 @@ const AddUrlScreen: React.FC = () => {
 
   const handleSave = () => {
     setError(null);
-    if (!url.startsWith('https://')) {
+    const trimmedUrl = url.trim();
+    if (!trimmedUrl.startsWith('https://')) {
       setError('URL must start with https://');
+      return;
+    }
+
+    const duplicate = urls?.find((item) => item.url === trimmedUrl && item._id !== editingId);
+    if (duplicate) {
+      setError('This URL has already been added');
       return;
     }
 
     if (isEditing) {
       updateMutation.mutate(
-        { id: editingId!, type, url: url.trim() },
+        { id: editingId!, type, url: trimmedUrl },
         {
           onSuccess: () => {
             setSnackbar({ visible: true, message: 'URL updated', isError: false });
@@ -66,7 +73,7 @@ const AddUrlScreen: React.FC = () => {
     }
 
     createMutation.mutate(
-      { type, url: url.trim() },
+      { type, url: trimmedUrl },
       {
         onSuccess: () => {
           setSnackbar({ visible: true, message: 'URL added', isError: false });

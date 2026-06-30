@@ -44,7 +44,13 @@ export const useSignalAutomation = (): void => {
 
     triggerAutomation(profile, lastSignal.signal).then((result) => {
       dispatch(setLastTriggerResult(result));
-      if (!result.success) {
+      if (result.success) {
+        // Logged even on success — "Button clicked" only proves our script
+        // ran and found a matching element, not that the target site
+        // actually reacted to it. Without this, a "successful" click that
+        // silently does nothing on-page looked identical to no log at all.
+        console.log('Automation trigger succeeded:', result.message);
+      } else {
         console.warn('Automation trigger failed:', result.message);
       }
     });

@@ -44,7 +44,7 @@ const runScript = (script: string, requestId: string): Promise<AutomationResult>
  */
 export const fillAmount = (profile: SelectorProfile, stake: number): Promise<AutomationResult> => {
   const requestId = generateRequestId();
-  const script = buildFillAmountScript(requestId, profile.amountSelectors, stake);
+  const script = buildFillAmountScript(requestId, profile.amountSelectors, stake, profile.amountDisplaySelectors);
   return runScript(script, requestId);
 };
 
@@ -52,7 +52,7 @@ export const fillAmount = (profile: SelectorProfile, stake: number): Promise<Aut
 export const triggerAutomation = (profile: SelectorProfile, direction: Direction): Promise<AutomationResult> => {
   const requestId = generateRequestId();
   const buttonSelectors = direction === 'up' ? profile.upButtonSelectors : profile.downButtonSelectors;
-  const script = buildClickButtonScript(requestId, buttonSelectors);
+  const script = buildClickButtonScript(requestId, buttonSelectors, profile.confirmButtonSelectors);
   return runScript(script, requestId);
 };
 
