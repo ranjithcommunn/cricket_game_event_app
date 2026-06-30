@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { View, StyleSheet, FlatList, TouchableOpacity, Alert } from 'react-native';
-import { Text, ActivityIndicator, Snackbar } from 'react-native-paper';
+import { View, StyleSheet, FlatList, TouchableOpacity, Alert, RefreshControl } from 'react-native';
+import { Text, ActivityIndicator, Snackbar, IconButton } from 'react-native-paper';
 import { LinearGradient } from 'expo-linear-gradient';
 import {
   useAdminLogsQuery,
@@ -12,7 +12,7 @@ import { colors, gradients, radius, spacing, typography, shadow } from '../../th
 type LogTab = 'ACTIVITY' | 'SIGNAL';
 
 const ActivityScreen: React.FC = () => {
-  const { data: logs, isLoading } = useAdminLogsQuery();
+  const { data: logs, isLoading, isFetching, refetch } = useAdminLogsQuery();
   const clearActivity = useClearActivityLogsMutation();
   const clearSignals = useClearSignalLogsMutation();
   const [tab, setTab] = useState<LogTab>('ACTIVITY');
@@ -79,14 +79,27 @@ const ActivityScreen: React.FC = () => {
         <FlatList
           data={filteredLogs}
           keyExtractor={(item, index) => `${item.timestamp}_${index}`}
+          refreshControl={
+            <RefreshControl refreshing={isFetching && !isLoading} onRefresh={refetch} colors={[colors.accent]} />
+          }
           ListHeaderComponent={
             <View style={styles.headerRow}>
               <Text style={styles.sectionHeader}>
                 {tab === 'ACTIVITY' ? 'General Activity' : 'Signal Broadcasts'}
               </Text>
-              <TouchableOpacity onPress={handleClear} disabled={isClearing}>
-                <Text style={styles.clearText}>{isClearing ? 'Clearing...' : 'Clear'}</Text>
-              </TouchableOpacity>
+              <View style={styles.headerActions}>
+                <IconButton
+                  icon="refresh"
+                  size={20}
+                  iconColor={colors.accent}
+                  disabled={isFetching}
+                  onPress={() => refetch()}
+                  style={styles.refreshButton}
+                />
+                <TouchableOpacity onPress={handleClear} disabled={isClearing}>
+                  <Text style={styles.clearText}>{isClearing ? 'Clearing...' : 'Clear'}</Text>
+                </TouchableOpacity>
+              </View>
             </View>
           }
           renderItem={({ item }) => (
@@ -134,6 +147,8 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   sectionHeader: { ...typography.title, fontSize: 15 },
+  headerActions: { flexDirection: 'row', alignItems: 'center' },
+  refreshButton: { margin: 0 },
   clearText: { color: colors.danger, fontWeight: '700', fontSize: 13 },
   row: {
     flexDirection: 'row',

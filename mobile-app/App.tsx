@@ -7,7 +7,7 @@ import { Provider as PaperProvider } from 'react-native-paper';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { StatusBar } from 'expo-status-bar';
 import { store } from './src/store/store';
-import { queryClient } from './src/api/queryClient';
+import { queryClient, setUpQueryFocusManager } from './src/api/queryClient';
 import { setOnAuthFailure } from './src/config/api';
 import { forceLogout } from './src/store/authSlice';
 import RootNavigator from './src/navigation/RootNavigator';
@@ -18,6 +18,8 @@ export default function App() {
   useEffect(() => {
     setOnAuthFailure(() => store.dispatch(forceLogout()));
   }, []);
+
+  useEffect(() => setUpQueryFocusManager(), []);
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>

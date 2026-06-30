@@ -29,9 +29,9 @@ const LoginScreen: React.FC = () => {
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
           <View style={styles.logoCircle}>
-            <Text style={styles.logoEmoji}>🏏</Text>
+            <Text style={styles.logoEmoji}>🌐</Text>
           </View>
-          <Text style={styles.title}>Cricket Signal</Text>
+          <Text style={styles.title}>UnityHub</Text>
           <Text style={styles.subtitle}>Sign in to continue</Text>
 
           <View style={styles.card}>
