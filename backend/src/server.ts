@@ -19,16 +19,19 @@ process.on('unhandledRejection', (reason) => {
 });
 
 const bootstrap = async (): Promise<void> => {
-  await connectDB();
-
   const app = createApp();
   const httpServer = http.createServer(app);
   createSocketServer(httpServer);
 
+  // Start listening immediately so Hostinger's 3-second listen() check passes,
+  // then connect to MongoDB in parallel. Requests that arrive before the DB is
+  // ready will get a 503 from the error handler rather than a hung connection.
   httpServer.listen(env.PORT, '0.0.0.0', () => {
     console.log(`🚀 Server running on port ${env.PORT}`);
     console.log(`📘 Swagger docs at http://localhost:${env.PORT}/api-docs`);
   });
+
+  await connectDB();
 };
 
 bootstrap().catch((err) => {
