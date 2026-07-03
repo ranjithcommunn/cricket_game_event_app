@@ -108,18 +108,34 @@ export const buildFillAmountScript = (
   window.__cricketTargetStake = ${JSON.stringify(stake)};
   ${POLL_HELPERS}
 
-  function setReactValue(el, value) {
-    // Plain "el.value = x" goes through React's patched instance setter,
-    // which also updates its internal _valueTracker — so the input event
-    // dispatched right after looks like a no-op to React and its state
-    // never updates, even though the DOM visibly shows the new value.
-    // Calling the native prototype setter bypasses that patch.
+  function setFieldValue(el, value) {
+    var strVal = String(value);
+
+    // AngularJS (1.x) sites run a $digest cycle immediately after any DOM
+    // event and reset the input back to their model value — so setting
+    // el.value and dispatching 'input' gets overwritten within milliseconds.
+    // Updating ngModel directly writes into Angular's own model, so the
+    // next $digest confirms our value instead of reverting it.
+    try {
+      if (window.angular) {
+        var ngModel = window.angular.element(el).controller('ngModel');
+        if (ngModel) {
+          ngModel.$setViewValue(strVal);
+          ngModel.$render();
+          return;
+        }
+      }
+    } catch (e) {}
+
+    // React: bypass the patched prototype setter so React's internal
+    // _valueTracker sees a real change and the subsequent input event
+    // triggers a state update.
     var proto = Object.getPrototypeOf(el);
     var descriptor = Object.getOwnPropertyDescriptor(proto, 'value');
     if (descriptor && descriptor.set) {
-      descriptor.set.call(el, value);
+      descriptor.set.call(el, strVal);
     } else {
-      el.value = value;
+      el.value = strVal;
     }
   }
 
@@ -188,7 +204,8 @@ export const buildFillAmountScript = (
       delete el.__cricketLastSetTime;
     }
 
-    setReactValue(el, target);
+    el.focus();
+    setFieldValue(el, target);
     // Fire every event type a site's framework might be listening on to
     // recognize the change (React/Angular typically want input/change;
     // some older jQuery/ng-model setups only re-validate on keyup/blur).
