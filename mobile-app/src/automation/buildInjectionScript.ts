@@ -111,6 +111,15 @@ export const buildFillAmountScript = (
   function setFieldValue(el, value) {
     var strVal = String(value);
 
+    // Non-input elements (span, div) used as custom stake displays —
+    // e.g. 9wicket.com's <span id="stake" class="typeing"> which acts as
+    // both the visual display and the source-of-truth read on submission.
+    // Writing to .value would be a no-op on these elements; use textContent.
+    if (el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA') {
+      el.textContent = strVal;
+      return;
+    }
+
     // AngularJS (1.x) sites run a $digest cycle immediately after any DOM
     // event and reset the input back to their model value — so setting
     // el.value and dispatching 'input' gets overwritten within milliseconds.
@@ -185,9 +194,13 @@ export const buildFillAmountScript = (
     var el = queryFirstMatch(amountSelectors);
     if (!el) return;
 
-    var current = el.value;
+    // For non-input elements (e.g. 9wicket's <span id="stake">) read
+    // textContent instead of .value which is always undefined on spans.
+    var current = (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')
+      ? el.value
+      : el.textContent;
     var target = window.__cricketTargetStake;
-    if (String(current) === String(target)) return;
+    if (String(current).trim() === String(target)) return;
 
     // Attach a one-time listener to detect genuine user keystrokes.
     // e.isTrusted is true only for real hardware key presses — our own

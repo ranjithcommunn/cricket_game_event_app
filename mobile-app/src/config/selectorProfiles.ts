@@ -229,10 +229,77 @@ export const SELECTOR_PROFILE_REGISTRY: Record<string, SelectorProfile> = {
     // 'input.profit-input' / 'button.place-but' = confirmed real selectors
     // on nammabook365.com (Vue.js app). Both reasonably specific/semantic
     // class names, no scoping wrapper needed.
+    // 'input[id^="stake_"]' / 'button.btn-betplace' = confirmed real selectors
+    // on 247horses.com. The stake input id has a per-selection numeric suffix
+    // (stake_83801504, etc.), matched via prefix. The Place Bet button carries
+    // the semantic class 'btn-betplace' which is unambiguous site-wide.
+    // '.bet-mobile-show input.form-control' = confirmed real stake selector on
+    // gamewin247.com. The slip has three form-control inputs: Odds (readonly,
+    // inside .select-digit desktop), Stake (tel type, inside
+    // .bet-mobile-show .select-digit), and a bare number input with .bet-mobile.
+    // Scoped via .bet-mobile-show to unambiguously hit the mobile stake field.
+    // Place Bet button uses 'btn-betplace' (already covered by 247horses entry).
+    // 'input#fancyBet' = confirmed real Place Bet selector on cric777.co
+    // (Angular app). The submit element is an <input type="button">, not a
+    // <button> — .click() still works fine. Stake input uses id="bet-stake-0"
+    // already covered by the existing 'input[id^="bet-stake-"]' fallback.
+    // 'input.betStack-inputInp:not([disabled])' = confirmed real stake selector
+    // on winplayexch.com (Vue.js app). Two betStack-inputInp inputs exist —
+    // Odds (disabled+readonly) and Stake (neither) — :not([disabled]) cleanly
+    // picks the editable one without fragile nth-child or placeholder matching.
+    // Place Bet button has class 'place-bet', already covered by laxmi100 entry.
+    // '.bet-table input.form-control:not([readonly])' / 'button.btn-po' =
+    // confirmed real selectors on run321.games (Angular app). Two form-control
+    // inputs in the slip — Odds (readonly) and Stake (not readonly, type=number)
+    // — :not([readonly]) cleanly disambiguates. Place Bet button carries 'btn-po'
+    // class (adjacent Cancel is 'btn-co'); button starts disabled until stake
+    // is entered but our click script already force-enables before clicking.
+    // 'span#stake' / 'a#placeBet' = confirmed real selectors on 9wicket.com.
+    // This site's stake field is a <span> (not an <input>) filled by a custom
+    // numpad — setFieldValue now handles non-input elements via .textContent.
+    // The Place Bet element is an <a> with a 'disable' CSS class (not the HTML
+    // disabled attribute) that the site normally removes once stake is set. Our
+    // click script removes the disabled attribute + forces .disabled=false, and
+    // .click() on an <a> fires regardless of CSS class — the site's handler
+    // should still process the bet since the stake span is already populated.
+    // 'input[pbautofocus]' = confirmed real stake selector on baazi567.com AND
+    // cric365day.com (both Angular apps sharing the same white-label platform).
+    // The slip has two number inputs — Rate/Odds (no directive) and Custom/Stake
+    // (pbautofocus Angular directive) — the directive attribute is the cleanest
+    // unambiguous discriminator. baazi567's Place Bet button uses 'btn-bet'
+    // class (covered by charlie777 entry); cric365day's button uses a dynamic
+    // id="btnPlaceBet{N}" matched via prefix 'button[id^="btnPlaceBet"]'.
+    // 'input[placeholder="Stack"]' / 'button.btn-place-bet' = confirmed real
+    // selectors on star111.live (Vue.js app). The stake input's placeholder
+    // is "Stack" (site typo, not "Stake"). The adjacent Odds input shares the
+    // same class/name attributes so the placeholder is the only reliable
+    // differentiator. The Place Bet button has a semantic 'btn-place-bet'
+    // class unambiguous on the page.
+    // '.mv-stakes input.form-control' / 'button.place-bet-btn' = confirmed
+    // real selectors on eaglebook365.club (Vue.js app). Two form-control
+    // inputs exist in the slip — one for Odds (disabled) and one for Stake
+    // inside .mv-stakes — scoped via wrapper to avoid ambiguity. The Place
+    // Bet button's 'place-bet-btn' class is distinct from star111's
+    // 'btn-place-bet' (different word order, different site).
+    // 'input.set-stake-form-input' / 'button.place-bet' = confirmed real
+    // selectors on laxmi100.co. Two text inputs in the slip — Odds (no
+    // class) and Stake ('set-stake-form-input') — the unique class is the
+    // only safe discriminator. The Place Bet button carries the plain
+    // 'place-bet' class (different from eaglebook's 'place-bet-btn' and
+    // star111's 'btn-place-bet').
     amountSelectors: [
       '#stake-input',
       'input[placeholder="Enter amount"]',
       'input#stake',
+      'input[id^="stake_"]',
+      '.bet-mobile-show input.form-control',
+      'input[placeholder="Stack"]',
+      '.mv-stakes input.form-control',
+      'input.set-stake-form-input',
+      'input.betStack-inputInp:not([disabled])',
+      '.bet-table input.form-control:not([readonly])',
+      'span#stake',
+      'input[pbautofocus]',
       'input[formcontrolname="stake"]',
       '.justify-between.mx-2.gap-2 > input',
       'input.profit-input',
@@ -265,6 +332,14 @@ export const SELECTOR_PROFILE_REGISTRY: Record<string, SelectorProfile> = {
     ],
     upButtonSelectors: [
       '.bet-up-btn',
+      'button.btn-betplace',
+      'button.btn-place-bet',
+      'button.place-bet-btn',
+      'button.place-bet',
+      'input#fancyBet',
+      'button.btn-po',
+      'a#placeBet',
+      'button[id^="btnPlaceBet"]',
       '#bet_place_btn',
       'button.btn-send',
       'button.place-btn',
@@ -289,6 +364,14 @@ export const SELECTOR_PROFILE_REGISTRY: Record<string, SelectorProfile> = {
     ],
     downButtonSelectors: [
       '.bet-down-btn',
+      'button.btn-betplace',
+      'button.btn-place-bet',
+      'button.place-bet-btn',
+      'button.place-bet',
+      'input#fancyBet',
+      'button.btn-po',
+      'a#placeBet',
+      'button[id^="btnPlaceBet"]',
       '#bet_place_btn',
       'button.btn-send',
       'button.place-btn',
