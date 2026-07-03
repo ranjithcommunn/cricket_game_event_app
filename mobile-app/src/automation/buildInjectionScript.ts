@@ -129,7 +129,10 @@ export const buildFillAmountScript = (
     // previous bet (same DOM element, value changed, old tag still present).
     for (var si = 0; si < amountSelectors.length; si++) {
       var ms = document.querySelectorAll(amountSelectors[si]);
-      for (var mj = 0; mj < ms.length; mj++) { delete ms[mj].__cricketLastSet; }
+      for (var mj = 0; mj < ms.length; mj++) {
+        delete ms[mj].__cricketLastSet;
+        delete ms[mj].__cricketLastSetTime;
+      }
     }
     report(true, 'Background amount watcher already running, target stake updated');
     return;
@@ -171,12 +174,19 @@ export const buildFillAmountScript = (
     var target = window.__cricketTargetStake;
     if (String(current) === String(target)) return;
 
-    // Skip if this exact element's value has drifted from what WE last set
-    // it to — that means the User (or the site itself) changed it since,
-    // so don't fight a deliberate edit. An element with no tag yet (a
-    // brand-new bet slip instance, even one pre-populated with the site's
-    // own non-zero default) always gets filled regardless.
-    if (el.__cricketLastSet !== undefined && String(current) !== String(el.__cricketLastSet)) return;
+    // If the value drifted from what we last set, decide whether to refill:
+    // - Within 2s of our fill  → site auto-reset (e.g. its own JS overwrote
+    //   us immediately after load or after placing a bet) → refill.
+    // - After 2s               → user deliberately typed something → respect
+    //   their edit, don't fight it.
+    // Elements with no tag yet (fresh bet slip) always get filled.
+    if (el.__cricketLastSet !== undefined && String(current) !== String(el.__cricketLastSet)) {
+      var msSinceSet = el.__cricketLastSetTime ? (Date.now() - el.__cricketLastSetTime) : 9999;
+      if (msSinceSet > 2000) return;
+      // Site reset within 2s — clear stale tag and fall through to refill
+      delete el.__cricketLastSet;
+      delete el.__cricketLastSetTime;
+    }
 
     setReactValue(el, target);
     // Fire every event type a site's framework might be listening on to
@@ -187,6 +197,7 @@ export const buildFillAmountScript = (
     el.dispatchEvent(new Event('keyup', { bubbles: true }));
     el.dispatchEvent(new Event('blur', { bubbles: true }));
     el.__cricketLastSet = String(target);
+    el.__cricketLastSetTime = Date.now();
 
     if (displaySelectors.length) {
       var displayEl = queryFirstMatch(displaySelectors);
