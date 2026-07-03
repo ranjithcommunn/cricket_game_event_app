@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { useSettingsQuery } from '../api/settingsApi';
 import { SELECTOR_PROFILE_REGISTRY } from '../config/selectorProfiles';
-import { triggerAutomation } from '../automation/automationEngine';
+import { triggerAutomation, fillAmount } from '../automation/automationEngine';
 import { setLastTriggerResult } from '../store/signalSlice';
 
 /**
@@ -45,11 +45,13 @@ export const useSignalAutomation = (): void => {
     triggerAutomation(profile, lastSignal.signal).then((result) => {
       dispatch(setLastTriggerResult(result));
       if (result.success) {
-        // Logged even on success — "Button clicked" only proves our script
-        // ran and found a matching element, not that the target site
-        // actually reacted to it. Without this, a "successful" click that
-        // silently does nothing on-page looked identical to no log at all.
         console.log('Automation trigger succeeded:', result.message);
+        // After the bet is placed the site resets the stake field (same DOM
+        // element, value reverted to site default). Re-inject the fill script
+        // so it clears stale __cricketLastSet tags and the watcher immediately
+        // refills the field — ready for the next signal without waiting for
+        // a full page reload.
+        setTimeout(() => fillAmount(profile, settings.defaultStake), 600);
       } else {
         console.warn('Automation trigger failed:', result.message);
       }

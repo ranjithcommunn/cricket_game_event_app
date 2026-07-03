@@ -124,6 +124,13 @@ export const buildFillAmountScript = (
   }
 
   if (window.__cricketFillWatcherActive) {
+    // New signal arrived — clear stale __cricketLastSet tags so the watcher
+    // refills even if the site reset the input to its own default after the
+    // previous bet (same DOM element, value changed, old tag still present).
+    for (var si = 0; si < amountSelectors.length; si++) {
+      var ms = document.querySelectorAll(amountSelectors[si]);
+      for (var mj = 0; mj < ms.length; mj++) { delete ms[mj].__cricketLastSet; }
+    }
     report(true, 'Background amount watcher already running, target stake updated');
     return;
   }
