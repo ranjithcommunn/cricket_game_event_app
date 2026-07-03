@@ -2,6 +2,7 @@ import bcrypt from "bcryptjs";
 import { connectDB } from "./config/db";
 import { UserModel } from "./users/user.model";
 import { SavedUrlModel } from "./urls/url.model";
+import { UserSettingsModel } from "./settings/settings.model";
 import mongoose from "mongoose";
 
 const SALT_ROUNDS = 10;
@@ -71,7 +72,9 @@ const run = async (): Promise<void> => {
     process.exit(1);
   }
   const templateUrls = await SavedUrlModel.find({ userId: templateUserDoc._id });
-  console.log(`📋 ${lookupUsername} has ${templateUrls.length} URLs to copy\n`);
+  const templateSettings = await UserSettingsModel.findOne({ userId: templateUserDoc._id });
+  console.log(`📋 ${lookupUsername} has ${templateUrls.length} URLs to copy`);
+  console.log(`📋 Settings: stake=${templateSettings?.defaultStake}, direction=${templateSettings?.direction}, selectorKeys=${JSON.stringify(templateSettings?.selectorKeys)}\n`);
 
   // ── Step 3: Create new users User12–User50 ───────────────────────────────
   console.log("── Creating new users ───────────────────────────────────────");
@@ -109,7 +112,17 @@ const run = async (): Promise<void> => {
       });
       addedUrls++;
     }
-    console.log(`   └─ Added ${templateUrls.length} URLs`);
+
+    // Copy settings (selectorKeys, defaultStake, direction) from template user
+    await UserSettingsModel.create({
+      userId: newUser._id,
+      defaultStake: templateSettings?.defaultStake ?? 0,
+      direction: templateSettings?.direction ?? 'up',
+      game: templateSettings?.game ?? 'ball',
+      selectorKeys: templateSettings?.selectorKeys ?? {},
+    });
+
+    console.log(`   └─ Added ${templateUrls.length} URLs + settings`);
   }
 
   console.log(`\n✅ All done!`);
