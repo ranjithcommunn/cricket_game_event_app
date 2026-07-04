@@ -35,6 +35,11 @@ export const login = createAsyncThunk(
 );
 
 export const logout = createAsyncThunk('auth/logout', async () => {
+  try {
+    await api.post('/auth/logout');
+  } catch {
+    // Best-effort — clear local session regardless of network/server errors.
+  }
   await clearSession();
 });
 

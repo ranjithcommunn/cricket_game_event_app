@@ -249,16 +249,24 @@ true;
 /**
  * Clicks the direction's button only. Run on a matching signal — the
  * amount is assumed to already be filled by buildFillAmountScript.
+ *
+ * When nativeTap is true the script does NOT call .click(). Instead it
+ * scrolls the button into view, reads its viewport-center CSS coordinates and
+ * devicePixelRatio, then postMessages them back so the React Native side can
+ * dispatch a real MotionEvent — necessary for sites whose click handlers
+ * reject synthetic events by checking event.isTrusted.
  */
 export const buildClickButtonScript = (
   requestId: string,
   buttonSelectors: string[],
-  confirmSelectors: string[] = []
+  confirmSelectors: string[] = [],
+  nativeTap = false
 ): string => `
 (function () {
   var requestId = ${JSON.stringify(requestId)};
   var buttonSelector = ${JSON.stringify(buttonSelectors)};
   var confirmSelectors = ${JSON.stringify(confirmSelectors)};
+  var nativeTapMode = ${nativeTap};
   ${POLL_HELPERS}
 
   // Some sites show a second "Bet Confirmation" modal with its own separate
@@ -284,6 +292,33 @@ export const buildClickButtonScript = (
 
   findElement(buttonSelector)
     .then(function (buttonEl) {
+      if (nativeTapMode) {
+        // Force-enable in case the site's own validation left the button
+        // disabled (same reasoning as the .click() path below).
+        if (buttonEl.disabled) buttonEl.disabled = false;
+        buttonEl.removeAttribute('disabled');
+        // Scroll the button into view so it's actually on screen, then grab
+        // its viewport-center. The RN side will convert CSS px + DPR into
+        // absolute physical screen coordinates and fire a real MotionEvent.
+        buttonEl.scrollIntoView({ block: 'center', inline: 'center' });
+        setTimeout(function () {
+          var rect = buttonEl.getBoundingClientRect();
+          var cx = rect.left + rect.width / 2;
+          var cy = rect.top + rect.height / 2;
+          if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
+            window.ReactNativeWebView.postMessage(JSON.stringify({
+              source: 'cricket-signal-automation',
+              requestId: requestId,
+              success: true,
+              message: 'Native tap coordinates ready',
+              nativeTapCoords: { x: cx, y: cy, dpr: window.devicePixelRatio || 1 }
+            }));
+          }
+        }, 150);
+        return;
+      }
+
+      // Standard synthetic click path
       // Several sites leave the submit button "disabled" until their own
       // validation logic catches up with our synthetic fill events — and
       // calling .click() on a disabled button is a browser-level no-op, it

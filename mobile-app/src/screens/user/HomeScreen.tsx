@@ -44,7 +44,7 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
 
       <Text style={styles.heading}>Select a Type</Text>
       <FlatList
-        data={TYPE_TILES}
+        data={TYPE_TILES.filter((t) => t.visible)}
         keyExtractor={(item) => item.key}
         numColumns={3}
         contentContainerStyle={styles.grid}

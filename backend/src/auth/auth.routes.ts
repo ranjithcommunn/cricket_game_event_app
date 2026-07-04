@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
-import { loginHandler, refreshHandler } from './auth.controller';
+import { loginHandler, logoutHandler, refreshHandler } from './auth.controller';
+import { requireAuth } from '../middleware/auth';
 
 export const authRouter = Router();
 
@@ -54,3 +55,5 @@ authRouter.post('/login', loginLimiter, loginHandler);
  *         description: Invalid or expired refresh token
  */
 authRouter.post('/refresh', refreshHandler);
+
+authRouter.post('/logout', requireAuth, logoutHandler);

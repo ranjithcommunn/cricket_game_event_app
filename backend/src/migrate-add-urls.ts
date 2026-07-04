@@ -3,18 +3,20 @@ import { UserModel } from './users/user.model';
 import { SavedUrlModel } from './urls/url.model';
 import mongoose from 'mongoose';
 
-const NEW_URLS = [
-  'https://247horses.com',
-  'https://star111.live',
-  'https://eaglebook365.club',
-  'https://laxmi100.co',
-  'https://gamewin247.com',
-  'https://cric777.co',
-  'https://winplayexch.com',
-  'https://run321.games',
-  'https://9wicket.com',
-  'https://baazi567.com',
-  'https://cric365day.com',
+const NEW_URLS: { url: string; type: string }[] = [
+  { url: 'https://247horses.com',     type: 'allPanel' },
+  { url: 'https://star111.live',      type: 'allPanel' },
+  { url: 'https://eaglebook365.club', type: 'allPanel' },
+  { url: 'https://laxmi100.co',       type: 'allPanel' },
+  { url: 'https://gamewin247.com',    type: 'allPanel' },
+  { url: 'https://cric777.co',        type: 'allPanel' },
+  { url: 'https://winplayexch.com',   type: 'allPanel' },
+  { url: 'https://run321.games',      type: 'allPanel' },
+  { url: 'https://9wicket.com',       type: 'allPanel' },
+  { url: 'https://baazi567.com',      type: 'allPanel' },
+  { url: 'https://cric365day.com',    type: 'allPanel' },
+  { url: 'https://lotusrun365.com',   type: 'allPanel' },
+  { url: 'https://lordsx.com',        type: 'lordsExchange' },
 ];
 
 const run = async (): Promise<void> => {
@@ -27,15 +29,15 @@ const run = async (): Promise<void> => {
   let skipped = 0;
 
   for (const user of users) {
-    for (const url of NEW_URLS) {
+    for (const { url, type } of NEW_URLS) {
       const existing = await SavedUrlModel.findOne({ userId: user._id, url });
       if (existing) {
         skipped++;
         continue;
       }
-      await SavedUrlModel.create({ userId: user._id, type: 'allPanel', url });
+      await SavedUrlModel.create({ userId: user._id, type, url });
       added++;
-      console.log(`  ✅ ${user.username} ← ${url}`);
+      console.log(`  ✅ ${user.username} ← [${type}] ${url}`);
     }
   }
 

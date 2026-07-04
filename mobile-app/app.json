@@ -40,14 +40,15 @@
       "favicon": "./assets/favicon.png"
     },
     "extra": {
-      "serverUrl": "https://unityhub.thecode18.com",
+      "serverUrl": "http://172.20.10.14:9000",
       "eas": {
         "projectId": "83a735ec-bd27-4e8d-9ac0-d2b2140f726a"
       }
     },
     "plugins": [
       "expo-secure-store",
-      "./plugins/withVolumeButtons.js"
+      "./plugins/withVolumeButtons.js",
+      "./plugins/withNativeTap.js"
     ],
     "owner": "lifesavemedicals"
   }

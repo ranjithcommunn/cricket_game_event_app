@@ -1,3 +1,4 @@
+import { findNodeHandle, UIManager } from 'react-native';
 import { WebView } from 'react-native-webview';
 
 // Module-level singleton holding the currently mounted WebView ref — mirrors
@@ -11,3 +12,24 @@ export const setWebViewRef = (ref: WebView | null): void => {
 };
 
 export const getWebViewRef = (): WebView | null => webviewRef;
+
+/**
+ * Returns the WebView's absolute position on the physical screen (in logical
+ * px / dp). Used by the native tap flow to convert WebView-relative CSS
+ * coordinates into absolute screen coordinates.
+ */
+export const measureWebView = (): Promise<{ pageX: number; pageY: number }> =>
+  new Promise((resolve, reject) => {
+    if (!webviewRef) {
+      reject(new Error('No WebView ref'));
+      return;
+    }
+    const handle = findNodeHandle(webviewRef as any);
+    if (!handle) {
+      reject(new Error('Could not get native handle for WebView'));
+      return;
+    }
+    UIManager.measure(handle, (_fx, _fy, _w, _h, pageX, pageY) => {
+      resolve({ pageX, pageY });
+    });
+  });

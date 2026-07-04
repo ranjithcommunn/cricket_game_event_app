@@ -9,6 +9,7 @@
     "start": "node dist/server.js",
     "seed:admin": "ts-node src/seed-admin.ts",
     "migrate:urls": "ts-node src/migrate-add-urls.ts",
+    "migrate:settings": "ts-node src/migrate-settings.ts",
     "seed:users": "ts-node src/seed-users.ts"
   },
   "dependencies": {

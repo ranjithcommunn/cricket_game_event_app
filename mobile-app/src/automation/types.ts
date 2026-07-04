@@ -8,4 +8,9 @@ export interface AutomationMessage {
   requestId: string;
   success: boolean;
   message: string;
+  // Set when the click script operates in native-tap mode — reports the
+  // button's viewport-center in CSS px + the page's devicePixelRatio so the
+  // RN side can compute absolute screen coordinates and dispatch a real
+  // MotionEvent instead of a synthetic .click().
+  nativeTapCoords?: { x: number; y: number; dpr: number };
 }

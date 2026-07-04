@@ -1,8 +1,10 @@
+import { PixelRatio } from 'react-native';
 import { WebViewMessageEvent } from 'react-native-webview';
 import { SelectorProfile } from '../config/selectorProfiles';
 import { Direction } from '../types';
 import { buildFillAmountScript, buildClickButtonScript } from './buildInjectionScript';
-import { getWebViewRef } from './webviewRefRegistry';
+import { getWebViewRef, measureWebView } from './webviewRefRegistry';
+import { tapAt } from './nativeTap';
 import { AutomationMessage, AutomationResult } from './types';
 
 const RESPONSE_TIMEOUT_MS = 5000;
@@ -44,16 +46,30 @@ const runScript = (script: string, requestId: string): Promise<AutomationResult>
  */
 export const fillAmount = (profile: SelectorProfile, stake: number): Promise<AutomationResult> => {
   const requestId = generateRequestId();
+  console.log('[AUTO] fillAmount → stake:', stake, '| selectors:', profile.amountSelectors);
   const script = buildFillAmountScript(requestId, profile.amountSelectors, stake, profile.amountDisplaySelectors);
-  return runScript(script, requestId);
+  return runScript(script, requestId).then((result) => {
+    console.log('[AUTO] fillAmount result:', result.success, result.message);
+    return result;
+  });
 };
 
 /** Clicks the direction's button only — call on a matching signal. */
 export const triggerAutomation = (profile: SelectorProfile, direction: Direction): Promise<AutomationResult> => {
   const requestId = generateRequestId();
   const buttonSelectors = direction === 'up' ? profile.upButtonSelectors : profile.downButtonSelectors;
-  const script = buildClickButtonScript(requestId, buttonSelectors, profile.confirmButtonSelectors);
-  return runScript(script, requestId);
+  console.log('[AUTO] triggerAutomation → direction:', direction, '| nativeTap:', profile.nativeTap ?? false);
+  console.log('[AUTO] button selectors:', buttonSelectors);
+  const script = buildClickButtonScript(
+    requestId,
+    buttonSelectors,
+    profile.confirmButtonSelectors,
+    profile.nativeTap ?? false
+  );
+  return runScript(script, requestId).then((result) => {
+    console.log('[AUTO] triggerAutomation result:', result.success, result.message);
+    return result;
+  });
 };
 
 export const handleWebViewMessage = (event: WebViewMessageEvent): void => {
@@ -66,8 +82,36 @@ export const handleWebViewMessage = (event: WebViewMessageEvent): void => {
 
   if (parsed.source !== 'cricket-signal-automation') return;
 
+  console.log('[AUTO] webview message:', JSON.stringify(parsed));
+
   const pending = pendingRequests.get(parsed.requestId);
   if (!pending) return;
+
+  // Native-tap flow: the JS found the button but didn't .click() it — it
+  // reported the viewport center so we can fire a real MotionEvent instead.
+  if (parsed.nativeTapCoords) {
+    const { x: cssX, y: cssY } = parsed.nativeTapCoords;
+    console.log('[AUTO] native tap coords from JS → cssX:', cssX, 'cssY:', cssY);
+    measureWebView()
+      .then(({ pageX, pageY }) => {
+        const ratio = PixelRatio.get();
+        const screenX = (pageX + cssX) * ratio;
+        const screenY = (pageY + cssY) * ratio;
+        console.log('[AUTO] WebView pageX:', pageX, 'pageY:', pageY, '| ratio:', ratio);
+        console.log('[AUTO] dispatching native tap → screenX:', screenX, 'screenY:', screenY);
+        tapAt(screenX, screenY);
+        clearTimeout(pending.timeoutHandle);
+        pendingRequests.delete(parsed.requestId);
+        pending.resolve({ success: true, message: 'Native tap dispatched' });
+      })
+      .catch((err: Error) => {
+        console.log('[AUTO] native tap failed:', err.message);
+        clearTimeout(pending.timeoutHandle);
+        pendingRequests.delete(parsed.requestId);
+        pending.resolve({ success: false, message: `Native tap failed: ${err.message}` });
+      });
+    return;
+  }
 
   clearTimeout(pending.timeoutHandle);
   pendingRequests.delete(parsed.requestId);

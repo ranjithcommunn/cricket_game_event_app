@@ -5,12 +5,13 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useSettingsQuery, useUpdateSettingsMutation } from '../../api/settingsApi';
 import { TYPE_TILES, TypeKey } from '../../config/types';
 
-// All Panel / New World / World 777 share one Selector Key by design (per
-// PRD §2.3) — same automation template, no reason to make the User type the
-// same value into three separate rows.
+// allPanel / newWorld / world777 share one selector key — only allPanel is
+// shown in the UI; changes propagate to all three under the hood.
 const GROUPED_TYPE_KEYS: TypeKey[] = ['allPanel', 'newWorld', 'world777'];
-const GROUPED_LABEL = 'AllPanel / NewWorld / World777';
-const UNGROUPED_TILES = TYPE_TILES.filter((tile) => !GROUPED_TYPE_KEYS.includes(tile.key));
+const GROUPED_LABEL = 'All Panel';
+const UNGROUPED_TILES = TYPE_TILES.filter(
+  (tile) => tile.visible && !GROUPED_TYPE_KEYS.includes(tile.key)
+);
 import { Direction, UserSettings } from '../../types';
 import { colors, gradients, radius, spacing, typography, shadow } from '../../theme/tokens';
 

@@ -19,7 +19,10 @@ export const useSignalAutomation = (): void => {
   const processedSignalRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!lastSignal || !settings) return;
+    if (!lastSignal || !settings) {
+      console.log('[SIG] no lastSignal or settings yet');
+      return;
+    }
 
     // SignalEvent has no unique id, so dedupe on its timestamp — without
     // this, re-renders (e.g. settings refetch) would re-trigger the same
@@ -27,20 +30,30 @@ export const useSignalAutomation = (): void => {
     if (processedSignalRef.current === lastSignal.timestamp) return;
     processedSignalRef.current = lastSignal.timestamp;
 
-    if (lastSignal.signal !== settings.direction) return;
-    if (!activeType) return;
+    console.log('[SIG] signal received → direction:', lastSignal.signal, '| configured direction:', settings.direction, '| activeType:', activeType);
+
+    if (lastSignal.signal !== settings.direction) {
+      console.warn('[SIG] direction mismatch — skipping');
+      return;
+    }
+    if (!activeType) {
+      console.warn('[SIG] no active WebView type — skipping');
+      return;
+    }
 
     const selectorKey = settings.selectorKeys?.[activeType];
     if (!selectorKey) {
-      console.warn(`No selector key configured for Type "${activeType}"`);
+      console.warn(`[SIG] no selector key for type "${activeType}" — skipping`);
       return;
     }
 
     const profile = SELECTOR_PROFILE_REGISTRY[selectorKey];
     if (!profile) {
-      console.warn(`No selector profile registered for key "${selectorKey}"`);
+      console.warn(`[SIG] no profile for key "${selectorKey}" — skipping`);
       return;
     }
+
+    console.log('[SIG] firing automation → type:', activeType, '| selectorKey:', selectorKey);
 
     triggerAutomation(profile, lastSignal.signal).then((result) => {
       dispatch(setLastTriggerResult(result));

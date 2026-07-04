@@ -11,6 +11,10 @@ export interface IUser extends Document {
   role: UserRole;
   status: UserStatus;
   refreshTokenHash: string | null;
+  // Set to a random ID when the user logs in; cleared on logout.
+  // A non-null value means the user is currently active on a device —
+  // any new login attempt will be rejected until they log out.
+  activeSessionId: string | null;
   createdAt: Date;
 }
 
@@ -21,6 +25,7 @@ const userSchema = new Schema<IUser>({
   role: { type: String, enum: ['SUPER_ADMIN', 'ADMIN', 'USER'], default: 'USER' },
   status: { type: String, enum: ['active', 'inactive'], default: 'active' },
   refreshTokenHash: { type: String, default: null },
+  activeSessionId: { type: String, default: null },
   createdAt: { type: Date, default: Date.now },
 });
 

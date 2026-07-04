@@ -21,6 +21,14 @@ export interface SelectorProfile {
   // on-screen number doesn't look stuck on the site's old default. Omit
   // entirely for sites where the amount field is a single normal input.
   amountDisplaySelectors?: string[];
+  // When true, the click script does NOT call .click() on the Place Bet
+  // button. Instead it reports the button's on-screen coordinates back to
+  // React Native, which dispatches a real Android MotionEvent at those
+  // coordinates. This makes event.isTrusted === true in the site's JS,
+  // bypassing anti-bot guards that reject synthetic clicks. Use only for
+  // sites confirmed to check isTrusted (cric777.co, nitinn247.com,
+  // allpanelexch9.co); leave omitted/false for all others.
+  nativeTap?: boolean;
 }
 
 // Developer-maintained registry — keyed by the "Selector Key" string a user
@@ -239,10 +247,14 @@ export const SELECTOR_PROFILE_REGISTRY: Record<string, SelectorProfile> = {
     // .bet-mobile-show .select-digit), and a bare number input with .bet-mobile.
     // Scoped via .bet-mobile-show to unambiguously hit the mobile stake field.
     // Place Bet button uses 'btn-betplace' (already covered by 247horses entry).
-    // 'input#fancyBet' = confirmed real Place Bet selector on cric777.co
-    // (Angular app). The submit element is an <input type="button">, not a
-    // <button> — .click() still works fine. Stake input uses id="bet-stake-0"
-    // already covered by the existing 'input[id^="bet-stake-"]' fallback.
+    // 'input#fancyBet' / '.placeBetCol input[type="button"]' /
+    // 'input[value^="PLACE BET"]' = confirmed real Place Bet selectors on
+    // cric777.co (Angular 2+ app). The submit element is an <input type=
+    // "button"> inside a *ngIf wrapper (.placeBetCol) — Angular only renders
+    // it once the stake form control is valid, so it may not exist in the DOM
+    // until our fill triggers Angular's change detection. Multiple selectors
+    // given as fallbacks: id-based, structural, and value-text-based.
+    // Stake input uses id="bet-stake-0" covered by 'input[id^="bet-stake-"]'.
     // 'input.betStack-inputInp:not([disabled])' = confirmed real stake selector
     // on winplayexch.com (Vue.js app). Two betStack-inputInp inputs exist —
     // Odds (disabled+readonly) and Stake (neither) — :not([disabled]) cleanly
@@ -311,7 +323,10 @@ export const SELECTOR_PROFILE_REGISTRY: Record<string, SelectorProfile> = {
       'td.col-stake input',
       'input[id^="bet-stake-"]',
       'input[id^="betAmount"]',
+      'input.MuiInputBase-inputAdornedEnd:not(.MuiInputBase-inputAdornedStart)',
+      'input#outlined-adornment-weight[placeholder="0"]',
       'input#outlined-adornment-weight',
+      '.BetPlacing__stake input.native-input',
       'input.bet-amt',
       '.place-bet-stake input.form-control',
       'input[placeholder^="Min Stake"]',
@@ -332,11 +347,15 @@ export const SELECTOR_PROFILE_REGISTRY: Record<string, SelectorProfile> = {
     ],
     upButtonSelectors: [
       '.bet-up-btn',
+      'button.ready-place-bet-btn',
+      'button.BetPlacing__btn--place',
       'button.btn-betplace',
       'button.btn-place-bet',
       'button.place-bet-btn',
       'button.place-bet',
       'input#fancyBet',
+      '.placeBetCol input[type="button"]',
+      'input[value^="PLACE BET"]',
       'button.btn-po',
       'a#placeBet',
       'button[id^="btnPlaceBet"]',
@@ -364,11 +383,15 @@ export const SELECTOR_PROFILE_REGISTRY: Record<string, SelectorProfile> = {
     ],
     downButtonSelectors: [
       '.bet-down-btn',
+      'button.ready-place-bet-btn',
+      'button.BetPlacing__btn--place',
       'button.btn-betplace',
       'button.btn-place-bet',
       'button.place-bet-btn',
       'button.place-bet',
       'input#fancyBet',
+      '.placeBetCol input[type="button"]',
+      'input[value^="PLACE BET"]',
       'button.btn-po',
       'a#placeBet',
       'button[id^="btnPlaceBet"]',
@@ -423,12 +446,133 @@ export const SELECTOR_PROFILE_REGISTRY: Record<string, SelectorProfile> = {
   // shadcn data-slot/data-variant attributes.
   gameBallLordsExch: {
     amountSelectors: ['input[placeholder="Enter Stake"]'],
-    upButtonSelectors: ['button[data-slot="button"][data-variant="secondary"]'],
-    downButtonSelectors: ['button[data-slot="button"][data-variant="secondary"]'],
+    upButtonSelectors: ['button[data-slot="button"][data-variant="default"]'],
+    downButtonSelectors: ['button[data-slot="button"][data-variant="default"]'],
   },
   communnTest: {
     amountSelectors: ['input[placeholder="Enter amount"]'],
     upButtonSelectors: ['button[type="submit"]'],
     downButtonSelectors: ['button[type="submit"]'],
+  },
+  // Identical selectors to gameball but uses native Android MotionEvent for
+  // the Place Bet tap instead of a synthetic .click(). Required for sites that
+  // check event.isTrusted and silently drop non-hardware click events:
+  //   • cric777.co
+  //   • nitinn247.com / allpanelexch9.co (same white-label platform)
+  // Set selectorKeys.allPanel = 'gameballAntiBot' for users whose primary
+  // sites use this anti-bot protection.
+  gameballAntiBot: {
+    nativeTap: true,
+    amountSelectors: [
+      '#stake-input',
+      'input[placeholder="Enter amount"]',
+      'input#stake',
+      'input[id^="stake_"]',
+      '.bet-mobile-show input.form-control',
+      'input[placeholder="Stack"]',
+      '.mv-stakes input.form-control',
+      'input.set-stake-form-input',
+      'input.betStack-inputInp:not([disabled])',
+      '.bet-table input.form-control:not([readonly])',
+      'span#stake',
+      'input[pbautofocus]',
+      'input[formcontrolname="stake"]',
+      '.justify-between.mx-2.gap-2 > input',
+      'input.profit-input',
+      '.inputset .stakeinput',
+      '.stake-ctn input.row-input',
+      '#stakeInput',
+      '#dcModalInput',
+      'input.bs_stakes_i',
+      'td.col-stake input',
+      'input[id^="bet-stake-"]',
+      'input[id^="betAmount"]',
+      'input.MuiInputBase-inputAdornedEnd:not(.MuiInputBase-inputAdornedStart)',
+      'input#outlined-adornment-weight[placeholder="0"]',
+      'input#outlined-adornment-weight',
+      '.BetPlacing__stake input.native-input',
+      'input.bet-amt',
+      '.place-bet-stake input.form-control',
+      'input[placeholder^="Min Stake"]',
+      '.bet-amount-box input.form-control',
+      'input[name="stake"]',
+      'input.stakeinput',
+      '.mobile-input-plus.float-right input.form-control',
+      '.score-btn input.btn-input',
+      'input[placeholder="Stake"]',
+    ],
+    upButtonSelectors: [
+      '.bet-up-btn',
+      'button.ready-place-bet-btn',
+      'button.BetPlacing__btn--place',
+      'button.btn-betplace',
+      'button.btn-place-bet',
+      'button.place-bet-btn',
+      'button.place-bet',
+      'input#fancyBet',
+      '.placeBetCol input[type="button"]',
+      'input[value^="PLACE BET"]',
+      'button.btn-po',
+      'a#placeBet',
+      'button[id^="btnPlaceBet"]',
+      '#bet_place_btn',
+      'button.btn-send',
+      'button.place-btn',
+      'button.border-border_color_placeBetBtn',
+      'button.dcPlaceBetBtn',
+      'button.bs_pb',
+      '.bets-btn button[type="submit"]',
+      'span.btn-place-bet',
+      '.place-bet-action-buttons button.btn-success',
+      'button.btn-placebet',
+      '.place-bet-btn button.btn-primary',
+      '.place-bet-btn-box button.btn-success',
+      '.place-bt-bet',
+      'a[ng-click="ctrl.submitBet()"]',
+      'button.btn-bet',
+      '.place-bet-modal button.btn-primary',
+      '.w-65.shadow-md.cursor-pointer',
+      '.confirmation-buttons button.submit',
+      '.bg-green-600.border-green-700',
+      'button.place-but',
+      'button[type="submit"]',
+    ],
+    downButtonSelectors: [
+      '.bet-down-btn',
+      'button.ready-place-bet-btn',
+      'button.BetPlacing__btn--place',
+      'button.btn-betplace',
+      'button.btn-place-bet',
+      'button.place-bet-btn',
+      'button.place-bet',
+      'input#fancyBet',
+      '.placeBetCol input[type="button"]',
+      'input[value^="PLACE BET"]',
+      'button.btn-po',
+      'a#placeBet',
+      'button[id^="btnPlaceBet"]',
+      '#bet_place_btn',
+      'button.btn-send',
+      'button.place-btn',
+      'button.border-border_color_placeBetBtn',
+      'button.dcPlaceBetBtn',
+      'button.bs_pb',
+      '.bets-btn button[type="submit"]',
+      'span.btn-place-bet',
+      '.place-bet-action-buttons button.btn-success',
+      'button.btn-placebet',
+      '.place-bet-btn button.btn-primary',
+      '.place-bet-btn-box button.btn-success',
+      '.place-bt-bet',
+      'a[ng-click="ctrl.submitBet()"]',
+      'button.btn-bet',
+      '.place-bet-modal button.btn-primary',
+      '.w-65.shadow-md.cursor-pointer',
+      '.confirmation-buttons button.submit',
+      '.bg-green-600.border-green-700',
+      'button.place-but',
+      'button[type="submit"]',
+    ],
+    amountDisplaySelectors: ['.betslip_stake'],
   },
 };
