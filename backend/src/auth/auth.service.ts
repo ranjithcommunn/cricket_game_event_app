@@ -34,8 +34,8 @@ export const login = async (username: string, password: string) => {
     throw new AppError('Invalid credentials', 401);
   }
 
-  // Block login if this account is already active on another device.
-  if (user.activeSessionId) {
+  // Block login if this account is already active on another device (users only).
+  if (user.role === 'USER' && user.activeSessionId) {
     throw new AppError('Already logged in on another device. Please log out first.', 409);
   }
 
