@@ -37,6 +37,35 @@ const SERVICE_WORKER_POLYFILL = `
 })();
 `;
 
+// Wraps every click-event listener the page registers so that
+// event.isTrusted reads as true even for synthetic .click() calls.
+// Sites like allpanelexch9.co / nitinn247.com check isTrusted in their
+// Place Bet handler and silently bail if it's false. Patching addEventListener
+// before page scripts run means every handler they attach gets our wrapper,
+// so our automation's .click() passes the check without needing a native
+// MotionEvent. Object.defineProperty on the event *instance* shadows the
+// non-configurable prototype getter safely in Chromium / Android WebView.
+const TRUSTED_CLICK_PATCH = `
+(function () {
+  var _ael = EventTarget.prototype.addEventListener;
+  EventTarget.prototype.addEventListener = function (type, fn, opts) {
+    if (type === 'click' && typeof fn === 'function') {
+      var wrapped = function (e) {
+        try {
+          Object.defineProperty(e, 'isTrusted', {
+            configurable: true,
+            get: function () { return true; }
+          });
+        } catch (_) {}
+        return fn.apply(this, arguments);
+      };
+      return _ael.call(this, type, wrapped, opts);
+    }
+    return _ael.call(this, type, fn, opts);
+  };
+})();
+`;
+
 // Forwards the page's own JS errors back to the RN side (visible in the
 // Metro/Expo terminal) — without this, a site that fails to render (blank
 // screen) gives no way to tell whether it's a JS crash, a network/SSL
@@ -44,6 +73,7 @@ const SERVICE_WORKER_POLYFILL = `
 // reachable without USB remote debugging.
 const DEBUG_FORWARD_SCRIPT = `
 ${SERVICE_WORKER_POLYFILL}
+${TRUSTED_CLICK_PATCH}
 (function () {
   function post(kind, message) {
     if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
