@@ -55,7 +55,7 @@ export const useSignalAutomation = (): void => {
 
     console.log('[SIG] firing automation → type:', activeType, '| selectorKey:', selectorKey);
 
-    triggerAutomation(profile, lastSignal.signal).then((result) => {
+    triggerAutomation(profile, lastSignal.signal, settings.defaultStake).then((result) => {
       dispatch(setLastTriggerResult(result));
       if (result.success) {
         console.log('Automation trigger succeeded:', result.message);

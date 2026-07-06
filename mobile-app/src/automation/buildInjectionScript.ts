@@ -260,14 +260,34 @@ export const buildClickButtonScript = (
   requestId: string,
   buttonSelectors: string[],
   confirmSelectors: string[] = [],
-  nativeTap = false
+  nativeTap = false,
+  amountSelectors: string[] = [],
+  targetStake = 0
 ): string => `
 (function () {
   var requestId = ${JSON.stringify(requestId)};
   var buttonSelector = ${JSON.stringify(buttonSelectors)};
   var confirmSelectors = ${JSON.stringify(confirmSelectors)};
   var nativeTapMode = ${nativeTap};
+  var amountSelectors = ${JSON.stringify(amountSelectors)};
+  var targetStake = ${JSON.stringify(targetStake)};
   ${POLL_HELPERS}
+
+  // Fill the stake one final time immediately before clicking — some sites
+  // reset or accumulate the input between watcher ticks, so the value at
+  // click time can differ from what the watcher last set. This guarantees
+  // the correct stake is submitted regardless of site-side interference.
+  function ensureStake() {
+    if (!amountSelectors.length || !targetStake) return;
+    var el = queryFirstMatch(amountSelectors);
+    if (!el || (el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA')) return;
+    if (String(el.value).trim() === String(targetStake)) return;
+    var proto = Object.getPrototypeOf(el);
+    var desc = Object.getOwnPropertyDescriptor(proto, 'value');
+    if (desc && desc.set) { desc.set.call(el, String(targetStake)); } else { el.value = String(targetStake); }
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  }
 
   // Some sites show a second "Bet Confirmation" modal with its own separate
   // confirm button after the main Place Bet click (e.g. lotusbook9.co's
@@ -293,13 +313,9 @@ export const buildClickButtonScript = (
   findElement(buttonSelector)
     .then(function (buttonEl) {
       if (nativeTapMode) {
-        // Force-enable in case the site's own validation left the button
-        // disabled (same reasoning as the .click() path below).
         if (buttonEl.disabled) buttonEl.disabled = false;
         buttonEl.removeAttribute('disabled');
-        // Scroll the button into view so it's actually on screen, then grab
-        // its viewport-center. The RN side will convert CSS px + DPR into
-        // absolute physical screen coordinates and fire a real MotionEvent.
+        ensureStake();
         buttonEl.scrollIntoView({ block: 'center', inline: 'center' });
         setTimeout(function () {
           var rect = buttonEl.getBoundingClientRect();
@@ -319,15 +335,9 @@ export const buildClickButtonScript = (
       }
 
       // Standard synthetic click path
-      // Several sites leave the submit button "disabled" until their own
-      // validation logic catches up with our synthetic fill events — and
-      // calling .click() on a disabled button is a browser-level no-op, it
-      // never even fires a click event. Force it enabled right before
-      // clicking so a stale "disabled" never silently swallows the click.
-      if (buttonEl.disabled) {
-        buttonEl.disabled = false;
-      }
+      if (buttonEl.disabled) buttonEl.disabled = false;
       buttonEl.removeAttribute('disabled');
+      ensureStake();
       buttonEl.click();
       report(true, 'Button clicked');
       clickConfirmIfPresent();

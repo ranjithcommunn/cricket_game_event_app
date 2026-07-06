@@ -55,7 +55,7 @@ export const fillAmount = (profile: SelectorProfile, stake: number): Promise<Aut
 };
 
 /** Clicks the direction's button only — call on a matching signal. */
-export const triggerAutomation = (profile: SelectorProfile, direction: Direction): Promise<AutomationResult> => {
+export const triggerAutomation = (profile: SelectorProfile, direction: Direction, stake = 0): Promise<AutomationResult> => {
   const requestId = generateRequestId();
   const buttonSelectors = direction === 'up' ? profile.upButtonSelectors : profile.downButtonSelectors;
   console.log('[AUTO] triggerAutomation → direction:', direction, '| nativeTap:', profile.nativeTap ?? false);
@@ -64,7 +64,9 @@ export const triggerAutomation = (profile: SelectorProfile, direction: Direction
     requestId,
     buttonSelectors,
     profile.confirmButtonSelectors,
-    profile.nativeTap ?? false
+    profile.nativeTap ?? false,
+    profile.amountSelectors,
+    stake
   );
   return runScript(script, requestId).then((result) => {
     console.log('[AUTO] triggerAutomation result:', result.success, result.message);
