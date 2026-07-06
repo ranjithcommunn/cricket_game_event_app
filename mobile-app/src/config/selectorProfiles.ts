@@ -340,6 +340,7 @@ export const SELECTOR_PROFILE_REGISTRY: Record<string, SelectorProfile> = {
       // promoting it earlier is safe for every other site already using
       // either selector.
       'input[name="stake"]',
+      'input.stakeinput.w-100',
       'input.stakeinput',
       '.mobile-input-plus.float-right input.form-control',
       '.score-btn input.btn-input',
@@ -496,6 +497,7 @@ export const SELECTOR_PROFILE_REGISTRY: Record<string, SelectorProfile> = {
       'input[placeholder^="Min Stake"]',
       '.bet-amount-box input.form-control',
       'input[name="stake"]',
+      'input.stakeinput.w-100',
       'input.stakeinput',
       '.mobile-input-plus.float-right input.form-control',
       '.score-btn input.btn-input',
