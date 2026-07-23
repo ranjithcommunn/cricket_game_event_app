@@ -17,8 +17,10 @@ const NEW_URLS: { url: string; type: string }[] = [
   { url: 'https://cric365day.com',    type: 'allPanel' },
   { url: 'https://lotusrun365.com',   type: 'allPanel' },
   { url: 'https://lordsx.com',        type: 'lordsExchange' },
-  { url: 'https://jsk1.com',          type: 'allPanel' },
+  { url: 'https://jsk1.com',           type: 'allPanel' },
   { url: 'https://lemonexch7.com',    type: 'allPanel' },
+  { url: 'https://clickbetexch1.co',  type: 'allPanel' },
+  { url: 'https://royalexh.com',      type: 'allPanel' },
 ];
 
 const run = async (): Promise<void> => {
