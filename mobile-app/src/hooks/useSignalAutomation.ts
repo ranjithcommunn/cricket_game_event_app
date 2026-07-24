@@ -4,6 +4,7 @@ import { useSettingsQuery } from '../api/settingsApi';
 import { SELECTOR_PROFILE_REGISTRY } from '../config/selectorProfiles';
 import { triggerAutomation, fillAmount } from '../automation/automationEngine';
 import { setLastTriggerResult } from '../store/signalSlice';
+import { api } from '../config/api';
 
 /**
  * Core trigger logic from PRD §2.5: on every incoming signal, check it
@@ -59,11 +60,7 @@ export const useSignalAutomation = (): void => {
       dispatch(setLastTriggerResult(result));
       if (result.success) {
         console.log('Automation trigger succeeded:', result.message);
-        // After the bet is placed the site resets the stake field (same DOM
-        // element, value reverted to site default). Re-inject the fill script
-        // so it clears stale __cricketLastSet tags and the watcher immediately
-        // refills the field — ready for the next signal without waiting for
-        // a full page reload.
+        api.post('/bets/report', { stake: settings.defaultStake, direction: lastSignal.signal }).catch(() => {});
         setTimeout(() => fillAmount(profile, settings.defaultStake), 600);
       } else {
         console.warn('Automation trigger failed:', result.message);

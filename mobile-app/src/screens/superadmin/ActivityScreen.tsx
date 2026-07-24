@@ -4,15 +4,17 @@ import { Text, ActivityIndicator, Snackbar, IconButton } from 'react-native-pape
 import { LinearGradient } from 'expo-linear-gradient';
 import {
   useAdminLogsQuery,
+  useBetStatsQuery,
   useClearActivityLogsMutation,
   useClearSignalLogsMutation,
 } from '../../api/adminApi';
 import { colors, gradients, radius, spacing, typography, shadow } from '../../theme/tokens';
 
-type LogTab = 'ACTIVITY' | 'SIGNAL';
+type LogTab = 'ACTIVITY' | 'SIGNAL' | 'BET_STATS';
 
 const ActivityScreen: React.FC = () => {
   const { data: logs, isLoading, isFetching, refetch } = useAdminLogsQuery();
+  const { data: betStats, isLoading: betStatsLoading, refetch: refetchBetStats } = useBetStatsQuery();
   const clearActivity = useClearActivityLogsMutation();
   const clearSignals = useClearSignalLogsMutation();
   const [tab, setTab] = useState<LogTab>('ACTIVITY');
@@ -69,9 +71,63 @@ const ActivityScreen: React.FC = () => {
             </View>
           )}
         </TouchableOpacity>
+
+        <TouchableOpacity activeOpacity={0.85} style={styles.tabWrapper} onPress={() => setTab('BET_STATS')}>
+          {tab === 'BET_STATS' ? (
+            <LinearGradient colors={gradients.accent} style={styles.tabOption}>
+              <Text style={styles.tabTextActive}>Bet Stats</Text>
+            </LinearGradient>
+          ) : (
+            <View style={[styles.tabOption, styles.tabOptionInactive]}>
+              <Text style={styles.tabTextInactive}>Bet Stats</Text>
+            </View>
+          )}
+        </TouchableOpacity>
       </View>
 
-      {isLoading ? (
+      {tab === 'BET_STATS' ? (
+        betStatsLoading ? (
+          <View style={styles.center}><ActivityIndicator /></View>
+        ) : (
+          <FlatList
+            data={betStats ?? []}
+            keyExtractor={(item) => item.userId}
+            refreshControl={
+              <RefreshControl refreshing={false} onRefresh={refetchBetStats} colors={[colors.accent]} />
+            }
+            ListHeaderComponent={
+              <View style={styles.headerRow}>
+                <Text style={styles.sectionHeader}>User Bet Stats</Text>
+                <IconButton icon="refresh" size={20} iconColor={colors.accent} onPress={() => refetchBetStats()} style={styles.refreshButton} />
+              </View>
+            }
+            renderItem={({ item }) => (
+              <View style={styles.row}>
+                <View style={styles.rowBody}>
+                  <Text style={styles.rowTitle}>{item.name} (@{item.username})</Text>
+                  <View style={styles.statRow}>
+                    <Text style={styles.statLabel}>Stake Setup</Text>
+                    <Text style={styles.statValue}>₹{item.defaultStake}</Text>
+                  </View>
+                  <View style={styles.statRow}>
+                    <Text style={styles.statLabel}>Total Bets</Text>
+                    <Text style={styles.statValue}>{item.totalBets}</Text>
+                  </View>
+                  <View style={styles.statRow}>
+                    <Text style={styles.statLabel}>Total Staked</Text>
+                    <Text style={[styles.statValue, styles.statHighlight]}>₹{item.totalStaked}</Text>
+                  </View>
+                  {item.lastBet && (
+                    <Text style={styles.rowSub}>Last bet: {new Date(item.lastBet).toLocaleString()}</Text>
+                  )}
+                </View>
+              </View>
+            )}
+            ListEmptyComponent={<Text style={styles.empty}>No bet data yet.</Text>}
+            contentContainerStyle={styles.listContent}
+          />
+        )
+      ) : isLoading ? (
         <View style={styles.center}>
           <ActivityIndicator />
         </View>
@@ -165,6 +221,10 @@ const styles = StyleSheet.create({
   rowTitle: { color: colors.textPrimary, fontWeight: '700' },
   rowSub: { color: colors.textSecondary, fontSize: 12, marginTop: 2 },
   empty: { color: colors.textMuted, textAlign: 'center', marginTop: spacing.xxl },
+  statRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 },
+  statLabel: { color: colors.textSecondary, fontSize: 12 },
+  statValue: { color: colors.textPrimary, fontSize: 12, fontWeight: '700' },
+  statHighlight: { color: colors.accent },
 });
 
 export default ActivityScreen;

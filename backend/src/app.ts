@@ -12,6 +12,7 @@ import { settingsRouter } from './settings/settings.routes';
 import { urlRouter } from './urls/url.routes';
 import { signalRouter } from './signals/signal.routes';
 import { adminRouter } from './admin/admin.routes';
+import { betRouter } from './bets/bet.routes';
 
 export const createApp = (): Express => {
   const app = express();
@@ -42,6 +43,7 @@ export const createApp = (): Express => {
   app.use('/api', urlRouter);
   app.use('/api', signalRouter);
   app.use('/api', adminRouter);
+  app.use('/api', betRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

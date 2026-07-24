@@ -95,3 +95,23 @@ export const useClearSignalLogsMutation = () => {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['admin', 'logs'] }),
   });
 };
+
+export interface UserBetStat {
+  userId: string;
+  username: string;
+  name: string;
+  defaultStake: number;
+  totalBets: number;
+  totalStaked: number;
+  lastBet: string | null;
+}
+
+export const useBetStatsQuery = () =>
+  useQuery({
+    queryKey: ['admin', 'bet-stats'],
+    queryFn: async (): Promise<UserBetStat[]> => {
+      const response = await api.get('/admin/bet-stats');
+      return response.data.stats;
+    },
+    refetchInterval: 10000,
+  });
