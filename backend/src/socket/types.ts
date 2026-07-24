@@ -11,6 +11,7 @@ export interface ServerToClientEvents {
   signal_ack: (data: { signal: 'up' | 'down' }) => void;
   signal_error: (data: { message: string }) => void;
   pong_probe: (clientSentAt: number) => void;
+  force_logout: () => void;
 }
 
 export interface ClientToServerEvents {
