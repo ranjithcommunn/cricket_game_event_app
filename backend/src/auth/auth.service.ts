@@ -3,6 +3,8 @@ import { UserModel, UserRole } from '../users/user.model';
 import { AppError } from '../utils/AppError';
 import { signAccessToken, signRefreshToken, verifyRefreshToken } from './jwt';
 import { logActivity } from '../logs/activityLog.service';
+import { getIO } from '../socket/ioInstance';
+import { getSocketIds } from '../socket/onlineUsers';
 
 const REFRESH_HASH_ROUNDS = 10;
 
@@ -31,6 +33,18 @@ export const login = async (username: string, password: string) => {
   if (!passwordMatches) {
     throw new AppError('Invalid credentials', 401);
   }
+
+  // Force-logout any existing sessions for this user on other devices.
+  try {
+    const io = getIO();
+    const existingSocketIds = getSocketIds(user._id.toString());
+    for (const socketId of existingSocketIds) {
+      io.to(socketId).emit('force_logout');
+    }
+  } catch {}
+
+  // Invalidate old refresh token so the kicked device can't silently re-auth.
+  await UserModel.findByIdAndUpdate(user._id, { refreshTokenHash: null });
 
   const tokens = await issueTokenPair(user._id.toString(), user.role);
 

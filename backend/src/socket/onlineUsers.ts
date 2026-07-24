@@ -19,3 +19,6 @@ export const markOffline = (userId: string, socketId: string): void => {
 export const isOnline = (userId: string): boolean => onlineUserSockets.has(userId);
 
 export const listOnlineUserIds = (): string[] => Array.from(onlineUserSockets.keys());
+
+export const getSocketIds = (userId: string): string[] =>
+  Array.from(onlineUserSockets.get(userId) ?? []);

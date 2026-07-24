@@ -4,6 +4,7 @@ import { SERVER_URL } from '../config/api';
 import { getAccessToken } from '../utils/secureStorage';
 import { useAppDispatch } from '../store/hooks';
 import { setConnected, setLastSignal, setLatencyMs } from '../store/signalSlice';
+import { logout } from '../store/authSlice';
 import { Direction, SignalEvent } from '../types';
 
 export interface SignalAckState {
@@ -18,6 +19,7 @@ interface ServerToClientEvents {
   signal_ack: (data: { signal: Direction }) => void;
   signal_error: (data: { message: string }) => void;
   pong_probe: (clientSentAt: number) => void;
+  force_logout: () => void;
 }
 
 interface ClientToServerEvents {
@@ -70,6 +72,9 @@ export const useSocket = (enabled: boolean) => {
           prev ? { ...prev, status: 'error', message: data.message, timestamp: Date.now() } : null
         )
       );
+      socket.on('force_logout', () => {
+        dispatch(logout());
+      });
     };
 
     connect();
