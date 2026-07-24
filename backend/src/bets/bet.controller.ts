@@ -10,7 +10,7 @@ const reportBetSchema = z.object({
 export const reportBetHandler = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { stake, direction } = reportBetSchema.parse(req.body);
-    await reportBet(req.user!.userId, stake, direction);
+    await reportBet(req.user!.sub, stake, direction);
     res.json({ success: true });
   } catch (err) {
     next(err);

@@ -34,19 +34,28 @@ export const login = async (username: string, password: string) => {
     throw new AppError('Invalid credentials', 401);
   }
 
-  // Force-logout any existing sessions for this user on other devices.
-  try {
-    const io = getIO();
-    const existingSocketIds = getSocketIds(user._id.toString());
-    for (const socketId of existingSocketIds) {
-      io.to(socketId).emit('force_logout');
-    }
-  } catch {}
+  // Snapshot socket IDs before invalidating the old session.
+  const socketIdsToKick = getSocketIds(user._id.toString());
 
   // Invalidate old refresh token so the kicked device can't silently re-auth.
   await UserModel.findByIdAndUpdate(user._id, { refreshTokenHash: null });
 
   const tokens = await issueTokenPair(user._id.toString(), user.role);
+
+  // Emit force_logout AFTER the new tokens are issued so the login HTTP
+  // response always reaches the client before the socket kick arrives.
+  // This prevents a race where force_logout clears state on the same device
+  // that just successfully logged in.
+  if (socketIdsToKick.length > 0) {
+    setTimeout(() => {
+      try {
+        const io = getIO();
+        for (const socketId of socketIdsToKick) {
+          io.to(socketId).emit('force_logout');
+        }
+      } catch {}
+    }, 2000);
+  }
 
   logActivity(user._id.toString(), 'LOGIN').catch((err) => console.error('Failed to log activity:', err));
 
