@@ -92,10 +92,12 @@ export const listUsersWithStatus = async () => {
 };
 
 interface UnifiedLogEntry {
+  id?: string;
   type: 'ACTIVITY' | 'SIGNAL';
   action: string;
   username: string;
   meta: Record<string, unknown>;
+  result?: 'win' | 'loss' | 'pending';
   timestamp: Date;
 }
 
@@ -114,10 +116,12 @@ export const getRecentLogs = async (): Promise<UnifiedLogEntry[]> => {
   }));
 
   const fromSignals: UnifiedLogEntry[] = signalLogs.map((log) => ({
+    id: log._id.toString(),
     type: 'SIGNAL',
     action: `SIGNAL_${log.signal.toUpperCase()}`,
     username: (log.adminId as unknown as { username?: string })?.username ?? 'unknown',
     meta: { signal: log.signal },
+    result: log.result,
     timestamp: log.timestamp,
   }));
 

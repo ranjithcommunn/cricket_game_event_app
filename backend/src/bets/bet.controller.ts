@@ -1,6 +1,6 @@
 import { NextFunction, Request, Response } from 'express';
 import { z } from 'zod';
-import { reportBet, getBetStats } from './bet.service';
+import { reportBet, getBetStats, markSignalResult } from './bet.service';
 
 const reportBetSchema = z.object({
   stake: z.number().positive(),
@@ -21,6 +21,21 @@ export const getBetStatsHandler = async (_req: Request, res: Response, next: Nex
   try {
     const stats = await getBetStats();
     res.json({ success: true, stats });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const signalResultSchema = z.object({
+  result: z.enum(['win', 'loss']),
+});
+
+export const markSignalResultHandler = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { id } = req.params;
+    const { result } = signalResultSchema.parse(req.body);
+    await markSignalResult(id, result);
+    res.json({ success: true });
   } catch (err) {
     next(err);
   }

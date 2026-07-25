@@ -7,6 +7,7 @@ import {
   useBetStatsQuery,
   useClearActivityLogsMutation,
   useClearSignalLogsMutation,
+  useMarkSignalResultMutation,
 } from '../../api/adminApi';
 import { colors, gradients, radius, spacing, typography, shadow } from '../../theme/tokens';
 
@@ -17,6 +18,7 @@ const ActivityScreen: React.FC = () => {
   const { data: betStats, isLoading: betStatsLoading, refetch: refetchBetStats } = useBetStatsQuery();
   const clearActivity = useClearActivityLogsMutation();
   const clearSignals = useClearSignalLogsMutation();
+  const markSignalResult = useMarkSignalResultMutation();
   const [tab, setTab] = useState<LogTab>('ACTIVITY');
   const [snackbar, setSnackbar] = useState<{ visible: boolean; message: string; isError: boolean }>({
     visible: false,
@@ -148,6 +150,19 @@ const ActivityScreen: React.FC = () => {
                     <Text style={styles.statLabel}>▼ Down</Text>
                     <Text style={[styles.statValue, { color: colors.down }]}>{item.downBets}</Text>
                   </View>
+                  <View style={[styles.statRow, styles.divider]} />
+                  <View style={styles.statRow}>
+                    <Text style={styles.statLabel}>✓ Won</Text>
+                    <Text style={[styles.statValue, { color: colors.success }]}>{item.wins}</Text>
+                  </View>
+                  <View style={styles.statRow}>
+                    <Text style={styles.statLabel}>✗ Lost</Text>
+                    <Text style={[styles.statValue, { color: colors.down }]}>{item.losses}</Text>
+                  </View>
+                  <View style={styles.statRow}>
+                    <Text style={styles.statLabel}>⏳ Pending</Text>
+                    <Text style={[styles.statValue, { color: colors.textMuted }]}>{item.pending}</Text>
+                  </View>
                   <View style={styles.statRow}>
                     <Text style={styles.statLabel}>Total Staked</Text>
                     <Text style={[styles.statValue, styles.statHighlight]}>₹{item.totalStaked}</Text>
@@ -201,6 +216,32 @@ const ActivityScreen: React.FC = () => {
                 </Text>
                 <Text style={styles.rowSub}>{new Date(item.timestamp).toLocaleString()}</Text>
               </View>
+              {item.type === 'SIGNAL' && item.id && (
+                item.result === 'win' ? (
+                  <View style={[styles.resultBadge, { backgroundColor: colors.success }]}>
+                    <Text style={styles.resultBadgeText}>WON</Text>
+                  </View>
+                ) : item.result === 'loss' ? (
+                  <View style={[styles.resultBadge, { backgroundColor: colors.down }]}>
+                    <Text style={styles.resultBadgeText}>LOST</Text>
+                  </View>
+                ) : (
+                  <View style={styles.resultButtons}>
+                    <TouchableOpacity
+                      style={[styles.resultBtn, { backgroundColor: colors.success }]}
+                      onPress={() => markSignalResult.mutate({ id: item.id!, result: 'win' })}
+                    >
+                      <Text style={styles.resultBtnText}>W</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.resultBtn, { backgroundColor: colors.down }]}
+                      onPress={() => markSignalResult.mutate({ id: item.id!, result: 'loss' })}
+                    >
+                      <Text style={styles.resultBtnText}>L</Text>
+                    </TouchableOpacity>
+                  </View>
+                )
+              )}
             </View>
           )}
           ListEmptyComponent={<Text style={styles.empty}>No entries yet.</Text>}
@@ -260,6 +301,12 @@ const styles = StyleSheet.create({
   statLabel: { color: colors.textSecondary, fontSize: 12 },
   statValue: { color: colors.textPrimary, fontSize: 12, fontWeight: '700' },
   statHighlight: { color: colors.accent },
+  divider: { borderTopWidth: 1, borderTopColor: colors.border, marginVertical: 4 },
+  resultButtons: { flexDirection: 'row', gap: 6 },
+  resultBtn: { width: 32, height: 32, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
+  resultBtnText: { color: '#fff', fontWeight: '800', fontSize: 13 },
+  resultBadge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
+  resultBadgeText: { color: '#fff', fontWeight: '800', fontSize: 11 },
   summaryGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',

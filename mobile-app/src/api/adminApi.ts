@@ -13,10 +13,12 @@ export interface AdminUser {
 }
 
 export interface AdminLogEntry {
+  id?: string;
   type: 'ACTIVITY' | 'SIGNAL';
   action: string;
   username: string;
   meta: Record<string, unknown>;
+  result?: 'win' | 'loss' | 'pending';
   timestamp: string;
 }
 
@@ -96,6 +98,19 @@ export const useClearSignalLogsMutation = () => {
   });
 };
 
+export const useMarkSignalResultMutation = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, result }: { id: string; result: 'win' | 'loss' }): Promise<void> => {
+      await api.patch(`/admin/signals/${id}/result`, { result });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin', 'logs'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'bet-stats'] });
+    },
+  });
+};
+
 export interface UserBetStat {
   userId: string;
   username: string;
@@ -104,6 +119,9 @@ export interface UserBetStat {
   totalBets: number;
   upBets: number;
   downBets: number;
+  wins: number;
+  losses: number;
+  pending: number;
   totalStaked: number;
   lastBet: string | null;
 }
