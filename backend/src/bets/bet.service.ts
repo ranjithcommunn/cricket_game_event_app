@@ -12,6 +12,8 @@ export interface UserBetStat {
   name: string;
   defaultStake: number;
   totalBets: number;
+  upBets: number;
+  downBets: number;
   totalStaked: number;
   lastBet: Date | null;
 }
@@ -29,6 +31,8 @@ export const getBetStats = async (): Promise<UserBetStat[]> => {
             $group: {
               _id: null,
               totalBets: { $sum: 1 },
+              upBets: { $sum: { $cond: [{ $eq: ['$direction', 'up'] }, 1, 0] } },
+              downBets: { $sum: { $cond: [{ $eq: ['$direction', 'down'] }, 1, 0] } },
               totalStaked: { $sum: '$stake' },
               lastBet: { $max: '$timestamp' },
             },
@@ -43,6 +47,8 @@ export const getBetStats = async (): Promise<UserBetStat[]> => {
         name: user.name,
         defaultStake: settings?.defaultStake ?? 0,
         totalBets: result?.totalBets ?? 0,
+        upBets: result?.upBets ?? 0,
+        downBets: result?.downBets ?? 0,
         totalStaked: result?.totalStaked ?? 0,
         lastBet: result?.lastBet ?? null,
       };

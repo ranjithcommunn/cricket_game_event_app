@@ -27,6 +27,13 @@ const ActivityScreen: React.FC = () => {
   const filteredLogs = (logs ?? []).filter((log) => log.type === tab);
   const isClearing = clearActivity.isPending || clearSignals.isPending;
 
+  const totalUsers = betStats?.length ?? 0;
+  const totalBets = betStats?.reduce((s, u) => s + u.totalBets, 0) ?? 0;
+  const totalStaked = betStats?.reduce((s, u) => s + u.totalStaked, 0) ?? 0;
+  const avgStake = totalUsers > 0
+    ? Math.round((betStats ?? []).reduce((s, u) => s + u.defaultStake, 0) / totalUsers)
+    : 0;
+
   const handleClear = () => {
     const label = tab === 'ACTIVITY' ? 'general activity logs' : 'signal broadcast logs';
     Alert.alert(`Clear ${label}?`, 'This cannot be undone.', [
@@ -96,10 +103,30 @@ const ActivityScreen: React.FC = () => {
               <RefreshControl refreshing={false} onRefresh={refetchBetStats} colors={[colors.accent]} />
             }
             ListHeaderComponent={
-              <View style={styles.headerRow}>
-                <Text style={styles.sectionHeader}>User Bet Stats</Text>
-                <IconButton icon="refresh" size={20} iconColor={colors.accent} onPress={() => refetchBetStats()} style={styles.refreshButton} />
-              </View>
+              <>
+                <View style={styles.headerRow}>
+                  <Text style={styles.sectionHeader}>User Bet Stats</Text>
+                  <IconButton icon="refresh" size={20} iconColor={colors.accent} onPress={() => refetchBetStats()} style={styles.refreshButton} />
+                </View>
+                <View style={styles.summaryGrid}>
+                  <LinearGradient colors={['#1a1a4e', '#16213e']} style={styles.summaryBox}>
+                    <Text style={styles.summaryValue}>{totalUsers}</Text>
+                    <Text style={styles.summaryLabel}>Total Users</Text>
+                  </LinearGradient>
+                  <LinearGradient colors={['#1a3a1a', '#0f2d0f']} style={styles.summaryBox}>
+                    <Text style={styles.summaryValue}>{totalBets}</Text>
+                    <Text style={styles.summaryLabel}>Total Bets</Text>
+                  </LinearGradient>
+                  <LinearGradient colors={['#3a1a1a', '#2d0f0f']} style={styles.summaryBox}>
+                    <Text style={[styles.summaryValue, { color: colors.accent }]}>₹{totalStaked.toLocaleString()}</Text>
+                    <Text style={styles.summaryLabel}>Total Staked</Text>
+                  </LinearGradient>
+                  <LinearGradient colors={['#2a1a3a', '#1a0f2d']} style={styles.summaryBox}>
+                    <Text style={styles.summaryValue}>₹{avgStake.toLocaleString()}</Text>
+                    <Text style={styles.summaryLabel}>Avg Stake</Text>
+                  </LinearGradient>
+                </View>
+              </>
             }
             renderItem={({ item }) => (
               <View style={styles.row}>
@@ -112,6 +139,14 @@ const ActivityScreen: React.FC = () => {
                   <View style={styles.statRow}>
                     <Text style={styles.statLabel}>Total Bets</Text>
                     <Text style={styles.statValue}>{item.totalBets}</Text>
+                  </View>
+                  <View style={styles.statRow}>
+                    <Text style={styles.statLabel}>▲ Up</Text>
+                    <Text style={[styles.statValue, { color: colors.success }]}>{item.upBets}</Text>
+                  </View>
+                  <View style={styles.statRow}>
+                    <Text style={styles.statLabel}>▼ Down</Text>
+                    <Text style={[styles.statValue, { color: colors.down }]}>{item.downBets}</Text>
                   </View>
                   <View style={styles.statRow}>
                     <Text style={styles.statLabel}>Total Staked</Text>
@@ -225,6 +260,36 @@ const styles = StyleSheet.create({
   statLabel: { color: colors.textSecondary, fontSize: 12 },
   statValue: { color: colors.textPrimary, fontSize: 12, fontWeight: '700' },
   statHighlight: { color: colors.accent },
+  summaryGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+    marginBottom: spacing.md,
+  },
+  summaryBox: {
+    flex: 1,
+    minWidth: '45%',
+    borderRadius: radius.md,
+    padding: spacing.lg,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: colors.border,
+    ...shadow.card,
+  },
+  summaryValue: {
+    color: colors.textPrimary,
+    fontSize: 22,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+  },
+  summaryLabel: {
+    color: colors.textMuted,
+    fontSize: 11,
+    fontWeight: '600',
+    marginTop: 4,
+    textTransform: 'uppercase',
+    letterSpacing: 0.8,
+  },
 });
 
 export default ActivityScreen;

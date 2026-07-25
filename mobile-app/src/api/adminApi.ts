@@ -102,6 +102,8 @@ export interface UserBetStat {
   name: string;
   defaultStake: number;
   totalBets: number;
+  upBets: number;
+  downBets: number;
   totalStaked: number;
   lastBet: string | null;
 }
