@@ -327,6 +327,10 @@ export const SELECTOR_PROFILE_REGISTRY: Record<string, SelectorProfile> = {
       'input#outlined-adornment-weight[placeholder="0"]',
       'input#outlined-adornment-weight',
       '.BetPlacing__stake input.native-input',
+      // r777.us has two input.bet-amt (rate + stake); scoped selectors must
+      // come before the bare one so the stake input wins as primary target.
+      '.mobile-input-plus.float-right input.bet-amt',
+      '.mobile-input-plus.float-right input.form-control',
       'input.bet-amt',
       '.place-bet-stake input.form-control',
       'input[placeholder^="Min Stake"]',
@@ -492,6 +496,10 @@ export const SELECTOR_PROFILE_REGISTRY: Record<string, SelectorProfile> = {
       'input#outlined-adornment-weight[placeholder="0"]',
       'input#outlined-adornment-weight',
       '.BetPlacing__stake input.native-input',
+      // r777.us has two input.bet-amt (rate + stake); scoped selectors must
+      // come before the bare one so the stake input wins as primary target.
+      '.mobile-input-plus.float-right input.bet-amt',
+      '.mobile-input-plus.float-right input.form-control',
       'input.bet-amt',
       '.place-bet-stake input.form-control',
       'input[placeholder^="Min Stake"]',

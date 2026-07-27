@@ -148,9 +148,154 @@ export const buildFillAmountScript = (
     }
   }
 
+  // For sites with a custom on-screen numpad (sky-exchange.com, 9wicket.com, etc.)
+  // the stake is tracked in a JS-side variable that only updates when the numpad
+  // buttons are *clicked* — writing to span.textContent directly never fires those
+  // handlers, so Place Bet stays disabled.
+  //
+  // Strategy (in order of reliability):
+  //   1. Coin preset — sites expose preset amounts as <a stake="N"> elements.
+  //      Clicking the matching preset is the most reliable path since the site's
+  //      own handler reads the stake attribute directly with no parsing required.
+  //   2. Numpad digit buttons — clear the existing value with the backspace key
+  //      then click each digit in sequence exactly as a real finger would.
+  //
+  // Returns true if the stake was successfully set via either path;
+  // false means fall back to direct DOM write.
+  function tryNumpadFill(targetStr) {
+    // Use jQuery's .trigger() when available — it invokes jQuery-bound
+    // handlers directly regardless of event.isTrusted, which is more
+    // reliable than .click() for sites whose handlers check isTrusted
+    // or use jQuery's internal event dispatch only.
+    function jClick(el) {
+      // Angular apps: clicks dispatched outside NgZone don't trigger change
+      // detection even when the handler runs. Run inside NgZone if available.
+      try {
+        var tas = window.getAllAngularTestabilities && window.getAllAngularTestabilities();
+        if (tas && tas.length > 0 && tas[0]._ngZone && tas[0]._ngZone.run) {
+          tas[0]._ngZone.run(function () { el.click(); });
+          return;
+        }
+      } catch (e) {}
+      // jQuery sites (sky-exchange etc.): jQuery trigger fires jQuery handlers
+      try {
+        if (window.jQuery) { window.jQuery(el).trigger('click'); return; }
+      } catch (e) {}
+      el.click();
+    }
+
+    function diag(msg) {
+      if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
+        window.ReactNativeWebView.postMessage(JSON.stringify({
+          source: 'cricket-page-debug',
+          kind: 'numpad-fill',
+          message: msg
+        }));
+      }
+    }
+
+    // ── Path 1: coin preset ──────────────────────────────────────────────────
+    // Search within the VISIBLE coin-list container — SPAs cache old bet-slip
+    // DOM copies, so document.querySelectorAll would find hidden presets first.
+    // queryFirstMatch prefers visible elements the same way it does for span#stake.
+    var coinContainer = queryFirstMatch(['#stakePopupList', 'ul.coin-list', '.coin-list']);
+    var coinLinks = coinContainer
+      ? coinContainer.querySelectorAll('a[stake], a[id^="selectStake_"], a[id^="selectStake"]')
+      : document.querySelectorAll('#stakePopupList a[stake], ul.coin-list a[stake], a[id^="selectStake_"]');
+    var presetUsed = false;
+    for (var ci = 0; ci < coinLinks.length; ci++) {
+      var cs = String(coinLinks[ci].getAttribute('stake') || coinLinks[ci].textContent).trim();
+      if (cs === targetStr) {
+        // Click the <a> and its <li> parent — Angular handlers may be on either.
+        jClick(coinLinks[ci]);
+        if (coinLinks[ci].parentElement) jClick(coinLinks[ci].parentElement);
+        diag('coin preset clicked for ' + targetStr);
+        presetUsed = true;
+        break;
+      }
+    }
+
+    // ── Path 2: numpad digit simulation ─────────────────────────────────────
+    // Always run even when a coin preset was clicked — Angular sites may not
+    // trigger change detection from a single coin-preset click, but rapid
+    // numpad digit events (clear + retype) reliably update the internal model.
+    // Use queryFirstMatch (visible-first) rather than document.querySelector —
+    // the same SPA-caching issue that creates multiple span#stake copies also
+    // creates multiple #numPad copies; the first one in DOM order is the old
+    // hidden/empty bet slip, and we need the currently visible one.
+    var backBtn = queryFirstMatch(['#delete', 'a.btn-delete', 'a[id="delete"]']);
+    var numPad  = queryFirstMatch(['#numPad', 'ul.btn-tel', 'ul#numPad']);
+    diag('numpad: ' + (numPad ? (numPad.id || numPad.className) : 'NOT FOUND') +
+         ' | backBtn: ' + (backBtn ? (backBtn.id || backBtn.className) : 'NOT FOUND'));
+    if (!numPad) return presetUsed;
+
+    var liQSA   = numPad.querySelectorAll('li');
+    var liGEBTN = numPad.getElementsByTagName('li');
+    var aQSA    = numPad.querySelectorAll('a');
+    var aGEBTN  = numPad.getElementsByTagName('a');
+
+    // Pure char-code digit check — avoids any regex engine quirks
+    function isDigitStr(s) {
+      if (!s || s.length === 0 || s.length > 2) return false;
+      for (var c = 0; c < s.length; c++) {
+        var code = s.charCodeAt(c);
+        if (code < 48 || code > 57) return false;
+      }
+      return true;
+    }
+
+    // Build digit map — click the <a> inside each <li>, not the <li> itself.
+    // jQuery delegation handlers like $('#numPad').on('click','a',fn) match on
+    // the event target, so clicking <li> never satisfies the 'a' selector and
+    // the handler silently does nothing. Clicking the <a> bubbles correctly.
+    var digitMap = {};
+    var liSrc = liGEBTN.length ? liGEBTN : liQSA;
+    for (var li = 0; li < liSrc.length; li++) {
+      // innerEl = the <a> child; fall back to <li> if there is no child
+      var innerEl = (liSrc[li].children && liSrc[li].children.length) ? liSrc[li].children[0] : liSrc[li];
+      var stripped = (innerEl.textContent || '').replace(/\s/g, '');
+      if (isDigitStr(stripped)) digitMap[stripped] = innerEl; // click <a>, not <li>
+    }
+    // Fallback: try <a> elements directly
+    if (!Object.keys(digitMap).length) {
+      var aSrc = aGEBTN.length ? aGEBTN : aQSA;
+      for (var ai = 0; ai < aSrc.length; ai++) {
+        var at = (aSrc[ai].textContent || '').replace(/\s/g, '');
+        if (isDigitStr(at)) digitMap[at] = aSrc[ai];
+      }
+    }
+    diag('digit keys: [' + Object.keys(digitMap).join(',') + '] | need: ' + targetStr);
+
+    // Verify every character we need to type is present on the pad
+    for (var ki = 0; ki < targetStr.length; ki++) {
+      if (!digitMap[targetStr[ki]]) {
+        diag('missing key: ' + targetStr[ki]);
+        return presetUsed;
+      }
+    }
+
+    // Clear existing value via backspace
+    if (backBtn) {
+      for (var bi = 0; bi < 10; bi++) jClick(backBtn);
+    }
+
+    // Type each digit — fires the site's own handlers and updates the
+    // internal stake variable, which in turn enables the Place Bet button.
+    for (var ti = 0; ti < targetStr.length; ti++) {
+      jClick(digitMap[targetStr[ti]]);
+    }
+    diag('typed ' + targetStr + ' via numpad');
+    return true;
+  }
+
   if (window.__cricketFillWatcherActive) {
-    // New signal — immediately clear any "user was typing" guard so the
-    // watcher refills on its next tick without waiting for the 3s timeout.
+    // New signal — clear the "user was typing" guard AND force one unconditional
+    // refill even if the field already shows the target value.  Some sites
+    // (e.g. sky-exchange.com) pre-fill the stake input with their own minimum
+    // bet equal to the user's configured stake, so the watcher's
+    // "current === target → skip" guard would never fire the events the site
+    // needs for its internal validation to enable the Place Bet button.
+    window.__cricketForceNextRefill = true;
     for (var si = 0; si < amountSelectors.length; si++) {
       var ms = document.querySelectorAll(amountSelectors[si]);
       for (var mj = 0; mj < ms.length; mj++) {
@@ -161,6 +306,9 @@ export const buildFillAmountScript = (
     report(true, 'Background amount watcher already running, target stake updated');
     return;
   }
+  // Expose numpad-fill for use by the click script — that script runs on the
+  // signal and needs to fill the stake synchronously before clicking Place Bet.
+  window.__cricketTryNumpadFill = tryNumpadFill;
   window.__cricketFillWatcherActive = true;
 
   // Diagnostic: report every element each amount selector matches and its
@@ -174,7 +322,8 @@ export const buildFillAmountScript = (
     for (var i = 0; i < amountSelectors.length; i++) {
       var matches = document.querySelectorAll(amountSelectors[i]);
       for (var j = 0; j < matches.length; j++) {
-        found.push(amountSelectors[i] + '[' + j + ']="' + matches[j].value + '"');
+        var isInputDiag = matches[j].tagName === 'INPUT' || matches[j].tagName === 'TEXTAREA';
+        found.push(amountSelectors[i] + '[' + j + ']="' + (isInputDiag ? matches[j].value : matches[j].textContent.trim()) + '"');
       }
     }
     var summary = found.length ? found.join(' | ') : 'no amount selector matched anything';
@@ -196,11 +345,53 @@ export const buildFillAmountScript = (
 
     // For non-input elements (e.g. 9wicket's <span id="stake">) read
     // textContent instead of .value which is always undefined on spans.
-    var current = (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')
-      ? el.value
-      : el.textContent;
+    var isInputEl = el.tagName === 'INPUT' || el.tagName === 'TEXTAREA';
+    var current = isInputEl ? el.value : el.textContent;
     var target = window.__cricketTargetStake;
-    if (String(current).trim() === String(target)) return;
+    var alreadyCorrect = String(current).trim() === String(target);
+
+    if (alreadyCorrect && (!window.__cricketForceNextRefill || !isInputEl)) {
+      // For span/div stake displays: some sites (e.g. sky-exchange.com) pre-fill
+      // the display element with the minimum bet as a hint, but the site's internal
+      // JS variable (which actually gates Place Bet) starts at 0 until a real
+      // numpad click fires.  Run the numpad fill exactly once per target value per
+      // element so the internal variable is confirmed — but never on every tick,
+      // since clearing and retyping needlessly would cause Place Bet to flicker.
+      if (!isInputEl && el.__cricketLastNumpadFilled !== String(target)) {
+        el.__cricketLastNumpadFilled = String(target);
+        tryNumpadFill(String(target));
+      }
+      // Even when the primary (visible) element is correct, some sites render
+      // multiple copies of the same stake field in the DOM simultaneously
+      // (sky-exchange.com has 3 span#stake elements).  The site's click handler
+      // may read from a different index than the visible one — e.g. jQuery's
+      // $() always returns the first match in DOM order regardless of
+      // visibility.  Fill every other matching instance that still shows the
+      // wrong value so the handler finds the correct stake wherever it looks.
+      for (var xi = 0; xi < amountSelectors.length; xi++) {
+        var xm = document.querySelectorAll(amountSelectors[xi]);
+        for (var xj = 0; xj < xm.length; xj++) {
+          if (xm[xj] === el || xm[xj].__cricketUserTyping) continue;
+          var xIsInput = xm[xj].tagName === 'INPUT' || xm[xj].tagName === 'TEXTAREA';
+          var xVal = xIsInput ? xm[xj].value : xm[xj].textContent;
+          // Skip inputs whose current value looks like decimal odds (e.g. 2.76)
+          // rather than a stake — avoids overwriting the rate/odds field on sites
+          // like r777.us that share the same class across both fields.
+          if (xIsInput) {
+            var xNum = parseFloat(String(xVal).trim());
+            var xTgt = parseFloat(String(target));
+            if (!isNaN(xNum) && !isNaN(xTgt) && xNum > 1 && xNum < 100 && xNum % 1 !== 0 && xTgt >= 100) continue;
+          }
+          if (String(xVal).trim() !== String(target)) {
+            setFieldValue(xm[xj], target);
+            xm[xj].dispatchEvent(new Event('input', { bubbles: true }));
+            xm[xj].dispatchEvent(new Event('change', { bubbles: true }));
+          }
+        }
+      }
+      return;
+    }
+    if (window.__cricketForceNextRefill) window.__cricketForceNextRefill = false;
 
     // Attach a one-time listener to detect genuine user keystrokes.
     // e.isTrusted is true only for real hardware key presses — our own
@@ -224,14 +415,48 @@ export const buildFillAmountScript = (
     if (el.__cricketUserTyping) return;
 
     el.focus();
-    setFieldValue(el, target);
-    // Fire every event type a site's framework might be listening on to
-    // recognize the change (React/Angular typically want input/change;
-    // some older jQuery/ng-model setups only re-validate on keyup/blur).
-    el.dispatchEvent(new Event('input', { bubbles: true }));
-    el.dispatchEvent(new Event('change', { bubbles: true }));
-    el.dispatchEvent(new Event('keyup', { bubbles: true }));
-    el.dispatchEvent(new Event('blur', { bubbles: true }));
+    // For span/div stake displays, use numpad simulation ONLY when the value is
+    // wrong — never when it's already correct (clearing a valid pre-filled span
+    // would break the site's internal stake state).  Fall back to DOM-write when
+    // no keyboard widget is found (e.g. 9wicket.com reads span.textContent on
+    // click so direct write is sufficient there).
+    var usedNumpad = !isInputEl && !alreadyCorrect && tryNumpadFill(String(target));
+    // For span/div stake displays: always also write textContent directly —
+    // the numpad fill sets the site's internal JS variable, but the span
+    // display may be reset or left empty by the site after button clicks.
+    // For input elements: only write if numpad was not used.
+    if (!usedNumpad || !isInputEl) {
+      setFieldValue(el, target);
+      // Fire every event type a site's framework might be listening on to
+      // recognize the change (React/Angular typically want input/change;
+      // some older jQuery/ng-model setups only re-validate on keyup/blur).
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+      el.dispatchEvent(new Event('keyup', { bubbles: true }));
+      el.dispatchEvent(new Event('blur', { bubbles: true }));
+    }
+
+    // Fill every other matching instance too — same reason as the
+    // alreadyCorrect secondary-fill loop above.
+    for (var yi = 0; yi < amountSelectors.length; yi++) {
+      var ym = document.querySelectorAll(amountSelectors[yi]);
+      for (var yj = 0; yj < ym.length; yj++) {
+        if (ym[yj] === el || ym[yj].__cricketUserTyping) continue;
+        var yIsInput = ym[yj].tagName === 'INPUT' || ym[yj].tagName === 'TEXTAREA';
+        var yVal = yIsInput ? ym[yj].value : ym[yj].textContent;
+        // Skip decimal-odds inputs (e.g. 2.76) — same guard as the alreadyCorrect loop.
+        if (yIsInput) {
+          var yNum = parseFloat(String(yVal).trim());
+          var yTgt = parseFloat(String(target));
+          if (!isNaN(yNum) && !isNaN(yTgt) && yNum > 1 && yNum < 100 && yNum % 1 !== 0 && yTgt >= 100) continue;
+        }
+        if (String(yVal).trim() !== String(target)) {
+          setFieldValue(ym[yj], target);
+          ym[yj].dispatchEvent(new Event('input', { bubbles: true }));
+          ym[yj].dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      }
+    }
 
     if (displaySelectors.length) {
       var displayEl = queryFirstMatch(displaySelectors);
@@ -280,13 +505,34 @@ export const buildClickButtonScript = (
   function ensureStake() {
     if (!amountSelectors.length || !targetStake) return;
     var el = queryFirstMatch(amountSelectors);
-    if (!el || (el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA')) return;
-    if (String(el.value).trim() === String(targetStake)) return;
+    if (!el) return;
+    var isInput = el.tagName === 'INPUT' || el.tagName === 'TEXTAREA';
+
+    if (!isInput) {
+      // Span/div stake display driven by a custom on-screen keypad.
+      // Setting textContent alone won't update the site's internal stake
+      // variable — only numpad button clicks do that. Use the shared helper
+      // exposed by the fill-watcher script if available.
+      if (typeof window.__cricketTryNumpadFill === 'function') {
+        window.__cricketTryNumpadFill(String(targetStake));
+      } else {
+        // Fallback: write textContent + fire events (works for sites like
+        // 9wicket that read span.textContent directly on Place Bet click).
+        el.textContent = String(targetStake);
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      return;
+    }
+
+    var current = el.value;
+    if (String(current).trim() === String(targetStake)) return;
     var proto = Object.getPrototypeOf(el);
     var desc = Object.getOwnPropertyDescriptor(proto, 'value');
     if (desc && desc.set) { desc.set.call(el, String(targetStake)); } else { el.value = String(targetStake); }
     el.dispatchEvent(new Event('input', { bubbles: true }));
     el.dispatchEvent(new Event('change', { bubbles: true }));
+    el.dispatchEvent(new Event('keyup', { bubbles: true }));
   }
 
   // Some sites show a second "Bet Confirmation" modal with its own separate
@@ -316,6 +562,10 @@ export const buildClickButtonScript = (
         if (buttonEl.disabled) buttonEl.disabled = false;
         buttonEl.removeAttribute('disabled');
         ensureStake();
+        var stakeElN = amountSelectors.length ? queryFirstMatch(amountSelectors) : null;
+        var nativeTapDelay = stakeElN &&
+          stakeElN.tagName !== 'INPUT' && stakeElN.tagName !== 'TEXTAREA' &&
+          typeof window.__cricketTryNumpadFill === 'function' ? 400 : 150;
         buttonEl.scrollIntoView({ block: 'center', inline: 'center' });
         setTimeout(function () {
           var rect = buttonEl.getBoundingClientRect();
@@ -330,17 +580,28 @@ export const buildClickButtonScript = (
               nativeTapCoords: { x: cx, y: cy, dpr: window.devicePixelRatio || 1 }
             }));
           }
-        }, 150);
+        }, nativeTapDelay);
         return;
       }
 
-      // Standard synthetic click path
+      // Standard synthetic click path.
+      // ensureStake() may run numpad simulation (async button clicks) for
+      // span-type stake fields — give the site's handlers 400 ms to update
+      // the internal stake variable before we click Place Bet.
+      var stakeEl = amountSelectors.length ? queryFirstMatch(amountSelectors) : null;
+      var needsNumpadDelay = stakeEl &&
+        stakeEl.tagName !== 'INPUT' && stakeEl.tagName !== 'TEXTAREA' &&
+        typeof window.__cricketTryNumpadFill === 'function';
       if (buttonEl.disabled) buttonEl.disabled = false;
       buttonEl.removeAttribute('disabled');
       ensureStake();
-      buttonEl.click();
-      report(true, 'Button clicked');
-      clickConfirmIfPresent();
+      setTimeout(function () {
+        if (buttonEl.disabled) buttonEl.disabled = false;
+        buttonEl.removeAttribute('disabled');
+        buttonEl.click();
+        report(true, 'Button clicked');
+        clickConfirmIfPresent();
+      }, needsNumpadDelay ? 400 : 0);
     })
     .catch(function (err) {
       report(false, err && err.message ? err.message : 'Automation failed');
