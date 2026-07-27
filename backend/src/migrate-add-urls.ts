@@ -19,8 +19,12 @@ const NEW_URLS: { url: string; type: string }[] = [
   { url: 'https://lordsx.com',        type: 'lordsExchange' },
   { url: 'https://jsk1.com',           type: 'allPanel' },
   { url: 'https://lemonexch7.com',    type: 'allPanel' },
-  { url: 'https://clickbetexch1.co',  type: 'allPanel' },
-  { url: 'https://royalexh.com',      type: 'allPanel' },
+  { url: 'https://clickbetexch1.co',         type: 'allPanel' },
+  { url: 'https://royalexh.com',             type: 'allPanel' },
+  { url: 'https://bxawscf.sky-exchange.com', type: 'allPanel' },
+  { url: 'https://skybet365.live',           type: 'allPanel' },
+  { url: 'https://peach777.com',             type: 'allPanel' },
+  { url: 'https://sam247online.com',         type: 'allPanel' },
 ];
 
 const run = async (): Promise<void> => {

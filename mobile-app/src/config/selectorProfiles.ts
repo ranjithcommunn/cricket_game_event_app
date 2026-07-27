@@ -382,6 +382,8 @@ export const SELECTOR_PROFILE_REGISTRY: Record<string, SelectorProfile> = {
       'button.btn-bet',
       '.w-65.shadow-md.cursor-pointer',
       '.confirmation-buttons button.submit',
+      // sam247online.com: submit button is inside .footer wrapper
+      '.footer button.submit',
       '.bg-green-600.border-green-700',
       'button.place-but',
       'button[type="submit"]',
@@ -418,6 +420,8 @@ export const SELECTOR_PROFILE_REGISTRY: Record<string, SelectorProfile> = {
       'button.btn-bet',
       '.w-65.shadow-md.cursor-pointer',
       '.confirmation-buttons button.submit',
+      // sam247online.com: submit button is inside .footer wrapper
+      '.footer button.submit',
       '.bg-green-600.border-green-700',
       'button.place-but',
       'button[type="submit"]',
@@ -543,6 +547,8 @@ export const SELECTOR_PROFILE_REGISTRY: Record<string, SelectorProfile> = {
       'button.btn-bet',
       '.w-65.shadow-md.cursor-pointer',
       '.confirmation-buttons button.submit',
+      // sam247online.com: submit button is inside .footer wrapper
+      '.footer button.submit',
       '.bg-green-600.border-green-700',
       'button.place-but',
       'button[type="submit"]',
@@ -579,6 +585,8 @@ export const SELECTOR_PROFILE_REGISTRY: Record<string, SelectorProfile> = {
       'button.btn-bet',
       '.w-65.shadow-md.cursor-pointer',
       '.confirmation-buttons button.submit',
+      // sam247online.com: submit button is inside .footer wrapper
+      '.footer button.submit',
       '.bg-green-600.border-green-700',
       'button.place-but',
       'button[type="submit"]',
