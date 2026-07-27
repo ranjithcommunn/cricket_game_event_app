@@ -368,20 +368,17 @@ export const buildFillAmountScript = (
       // $() always returns the first match in DOM order regardless of
       // visibility.  Fill every other matching instance that still shows the
       // wrong value so the handler finds the correct stake wherever it looks.
+      // r777.us has two input.bet-amt: rate (outside .mobile-input-plus) and
+      // stake (inside). Skip any input.bet-amt outside .mobile-input-plus when
+      // that container exists — it's the odds/rate field, not the stake.
+      var hasMobilePlus = !!document.querySelector('.mobile-input-plus.float-right');
       for (var xi = 0; xi < amountSelectors.length; xi++) {
         var xm = document.querySelectorAll(amountSelectors[xi]);
         for (var xj = 0; xj < xm.length; xj++) {
           if (xm[xj] === el || xm[xj].__cricketUserTyping) continue;
+          if (hasMobilePlus && !xm[xj].closest('.mobile-input-plus.float-right')) continue;
           var xIsInput = xm[xj].tagName === 'INPUT' || xm[xj].tagName === 'TEXTAREA';
           var xVal = xIsInput ? xm[xj].value : xm[xj].textContent;
-          // Skip inputs whose current value looks like decimal odds (e.g. 2.76)
-          // rather than a stake — avoids overwriting the rate/odds field on sites
-          // like r777.us that share the same class across both fields.
-          if (xIsInput) {
-            var xNum = parseFloat(String(xVal).trim());
-            var xTgt = parseFloat(String(target));
-            if (!isNaN(xNum) && !isNaN(xTgt) && xNum > 1 && xNum < 100 && xNum % 1 !== 0 && xTgt >= 100) continue;
-          }
           if (String(xVal).trim() !== String(target)) {
             setFieldValue(xm[xj], target);
             xm[xj].dispatchEvent(new Event('input', { bubbles: true }));
@@ -442,14 +439,9 @@ export const buildFillAmountScript = (
       var ym = document.querySelectorAll(amountSelectors[yi]);
       for (var yj = 0; yj < ym.length; yj++) {
         if (ym[yj] === el || ym[yj].__cricketUserTyping) continue;
+        if (hasMobilePlus && !ym[yj].closest('.mobile-input-plus.float-right')) continue;
         var yIsInput = ym[yj].tagName === 'INPUT' || ym[yj].tagName === 'TEXTAREA';
         var yVal = yIsInput ? ym[yj].value : ym[yj].textContent;
-        // Skip decimal-odds inputs (e.g. 2.76) — same guard as the alreadyCorrect loop.
-        if (yIsInput) {
-          var yNum = parseFloat(String(yVal).trim());
-          var yTgt = parseFloat(String(target));
-          if (!isNaN(yNum) && !isNaN(yTgt) && yNum > 1 && yNum < 100 && yNum % 1 !== 0 && yTgt >= 100) continue;
-        }
         if (String(yVal).trim() !== String(target)) {
           setFieldValue(ym[yj], target);
           ym[yj].dispatchEvent(new Event('input', { bubbles: true }));
