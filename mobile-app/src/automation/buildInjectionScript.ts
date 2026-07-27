@@ -350,6 +350,9 @@ export const buildFillAmountScript = (
     var target = window.__cricketTargetStake;
     var alreadyCorrect = String(current).trim() === String(target);
 
+    // Computed once per tick, used in both alreadyCorrect and normal fill paths.
+    var hasMobilePlus = !!document.querySelector('.mobile-input-plus.float-right');
+
     if (alreadyCorrect && (!window.__cricketForceNextRefill || !isInputEl)) {
       // For span/div stake displays: some sites (e.g. sky-exchange.com) pre-fill
       // the display element with the minimum bet as a hint, but the site's internal
@@ -368,10 +371,6 @@ export const buildFillAmountScript = (
       // $() always returns the first match in DOM order regardless of
       // visibility.  Fill every other matching instance that still shows the
       // wrong value so the handler finds the correct stake wherever it looks.
-      // r777.us has two input.bet-amt: rate (outside .mobile-input-plus) and
-      // stake (inside). Skip any input.bet-amt outside .mobile-input-plus when
-      // that container exists — it's the odds/rate field, not the stake.
-      var hasMobilePlus = !!document.querySelector('.mobile-input-plus.float-right');
       for (var xi = 0; xi < amountSelectors.length; xi++) {
         var xm = document.querySelectorAll(amountSelectors[xi]);
         for (var xj = 0; xj < xm.length; xj++) {
