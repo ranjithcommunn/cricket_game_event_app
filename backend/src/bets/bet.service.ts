@@ -2,7 +2,7 @@ import { BetLogModel, BetResult } from './bet.model';
 import { SignalLogModel } from '../signals/signal.model';
 import { UserSettingsModel } from '../settings/settings.model';
 import { UserModel } from '../users/user.model';
-import { AppError } from '../middleware/errorHandler';
+import { AppError } from '../utils/AppError';
 
 export const reportBet = async (userId: string, stake: number, direction: 'up' | 'down') => {
   await BetLogModel.create({ userId, stake, direction, result: 'pending' });
