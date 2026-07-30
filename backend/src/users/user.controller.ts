@@ -8,6 +8,11 @@ const activeSiteSchema = z.object({
   active: z.boolean(),
 });
 
+const activeSitesBulkSchema = z.object({
+  urls: z.array(z.string().url()),
+});
+
+// Toggle a single site on/off
 export const setActiveSiteHandler = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsed = activeSiteSchema.safeParse(req.body);
@@ -20,6 +25,21 @@ export const setActiveSiteHandler = async (req: Request, res: Response, next: Ne
       ? { $addToSet: { activeSiteUrls: url } }
       : { $pull: { activeSiteUrls: url } };
     await UserModel.findByIdAndUpdate(req.user!.sub, update);
+    res.json({ success: true });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// Replace the full active-sites list (called on popup open to sync current state)
+export const syncActiveSitesHandler = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const parsed = activeSitesBulkSchema.safeParse(req.body);
+    if (!parsed.success) {
+      next(new AppError('Invalid request body', 400));
+      return;
+    }
+    await UserModel.findByIdAndUpdate(req.user!.sub, { activeSiteUrls: parsed.data.urls });
     res.json({ success: true });
   } catch (err) {
     next(err);
