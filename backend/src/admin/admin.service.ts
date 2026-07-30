@@ -96,6 +96,7 @@ interface UnifiedLogEntry {
   type: 'ACTIVITY' | 'SIGNAL';
   action: string;
   username: string;
+  userRole?: string;
   meta: Record<string, unknown>;
   result?: 'win' | 'loss' | 'pending';
   timestamp: Date;
@@ -103,17 +104,21 @@ interface UnifiedLogEntry {
 
 export const getRecentLogs = async (): Promise<UnifiedLogEntry[]> => {
   const [activityLogs, signalLogs] = await Promise.all([
-    ActivityLogModel.find().sort({ timestamp: -1 }).limit(LOG_LIMIT).populate('userId', 'username'),
+    ActivityLogModel.find().sort({ timestamp: -1 }).limit(LOG_LIMIT).populate('userId', 'username role'),
     SignalLogModel.find().sort({ timestamp: -1 }).limit(LOG_LIMIT).populate('adminId', 'username'),
   ]);
 
-  const fromActivity: UnifiedLogEntry[] = activityLogs.map((log) => ({
-    type: 'ACTIVITY',
-    action: log.action,
-    username: (log.userId as unknown as { username?: string })?.username ?? 'unknown',
-    meta: log.meta,
-    timestamp: log.timestamp,
-  }));
+  const fromActivity: UnifiedLogEntry[] = activityLogs.map((log) => {
+    const user = log.userId as unknown as { username?: string; role?: string } | null;
+    return {
+      type: 'ACTIVITY',
+      action: log.action,
+      username: user?.username ?? 'unknown',
+      userRole: user?.role,
+      meta: log.meta,
+      timestamp: log.timestamp,
+    };
+  });
 
   const fromSignals: UnifiedLogEntry[] = signalLogs.map((log) => ({
     id: log._id.toString(),

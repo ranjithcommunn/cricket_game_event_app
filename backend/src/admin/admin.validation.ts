@@ -5,7 +5,7 @@ export const createUserSchema = z.object({
   name: z.string().trim().min(1, 'Name is required'),
   username: z.string().trim().toLowerCase().min(3, 'Username must be at least 3 characters'),
   password: z.string().min(6, 'Password must be at least 6 characters'),
-  role: z.enum(['ADMIN', 'USER']),
+  role: z.enum(['ADMIN', 'MANAGER', 'USER']),
 });
 
 export const userIdParamSchema = z.object({
