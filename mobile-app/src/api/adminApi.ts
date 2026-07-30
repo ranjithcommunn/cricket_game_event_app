@@ -50,7 +50,7 @@ export const useCreateUserMutation = () => {
       name: string;
       username: string;
       password: string;
-      role: 'ADMIN' | 'USER';
+      role: 'ADMIN' | 'MANAGER' | 'USER';
     }): Promise<AdminUser> => {
       const response = await api.post('/admin/users', input);
       return response.data.user;

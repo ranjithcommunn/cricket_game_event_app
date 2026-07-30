@@ -386,6 +386,8 @@ export const SELECTOR_PROFILE_REGISTRY: Record<string, SelectorProfile> = {
       '.footer button.submit',
       '.bg-green-600.border-green-700',
       'button.place-but',
+      // playinboss.com / playinmatch99.com
+      'button.placeBetBtn',
       'button[type="submit"]',
     ],
     downButtonSelectors: [
@@ -424,6 +426,8 @@ export const SELECTOR_PROFILE_REGISTRY: Record<string, SelectorProfile> = {
       '.footer button.submit',
       '.bg-green-600.border-green-700',
       'button.place-but',
+      // playinboss.com / playinmatch99.com
+      'button.placeBetBtn',
       'button[type="submit"]',
     ],
     confirmButtonSelectors: ['a[ng-click="modalOptions.ok()"]'],
@@ -551,6 +555,8 @@ export const SELECTOR_PROFILE_REGISTRY: Record<string, SelectorProfile> = {
       '.footer button.submit',
       '.bg-green-600.border-green-700',
       'button.place-but',
+      // playinboss.com / playinmatch99.com
+      'button.placeBetBtn',
       'button[type="submit"]',
     ],
     downButtonSelectors: [
@@ -589,6 +595,8 @@ export const SELECTOR_PROFILE_REGISTRY: Record<string, SelectorProfile> = {
       '.footer button.submit',
       '.bg-green-600.border-green-700',
       'button.place-but',
+      // playinboss.com / playinmatch99.com
+      'button.placeBetBtn',
       'button[type="submit"]',
     ],
     amountDisplaySelectors: ['.betslip_stake'],

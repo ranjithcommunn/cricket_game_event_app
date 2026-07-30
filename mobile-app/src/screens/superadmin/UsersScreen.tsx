@@ -34,7 +34,7 @@ const UsersScreen: React.FC = () => {
   const [name, setName] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [role, setRole] = useState<'ADMIN' | 'USER'>('USER');
+  const [role, setRole] = useState<'ADMIN' | 'MANAGER' | 'USER'>('USER');
   const [error, setError] = useState<string | null>(null);
 
   const [passwordTargetUser, setPasswordTargetUser] = useState<AdminUser | null>(null);
@@ -250,6 +250,17 @@ const UsersScreen: React.FC = () => {
                 ) : (
                   <View style={[styles.roleOption, styles.roleOptionInactive]}>
                     <Text style={styles.roleTextInactive}>Admin</Text>
+                  </View>
+                )}
+              </TouchableOpacity>
+              <TouchableOpacity activeOpacity={0.85} style={styles.roleOptionWrapper} onPress={() => setRole('MANAGER')}>
+                {role === 'MANAGER' ? (
+                  <LinearGradient colors={gradients.accent} style={styles.roleOption}>
+                    <Text style={styles.roleTextActive}>Manager</Text>
+                  </LinearGradient>
+                ) : (
+                  <View style={[styles.roleOption, styles.roleOptionInactive]}>
+                    <Text style={styles.roleTextInactive}>Manager</Text>
                   </View>
                 )}
               </TouchableOpacity>

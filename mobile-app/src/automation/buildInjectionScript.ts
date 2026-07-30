@@ -377,11 +377,12 @@ export const buildFillAmountScript = (
           if (xm[xj] === el || xm[xj].__cricketUserTyping) continue;
           // r777.us: rate input is outside .mobile-input-plus.float-right; stake is inside.
           if (hasMobilePlus && !xm[xj].closest('.mobile-input-plus.float-right')) continue;
+          // peach777.com: odds/run-line input is readonly+disabled; never overwrite it.
+          if (xm[xj].readOnly || xm[xj].disabled) continue;
           var xIsInput = xm[xj].tagName === 'INPUT' || xm[xj].tagName === 'TEXTAREA';
           var xVal = xIsInput ? xm[xj].value : xm[xj].textContent;
           // General guard: skip inputs that currently hold a decimal odds value
-          // (e.g. 1.76, 2.74) — never overwrite the rate/odds field. Applies to
-          // peach777.com, and any other site where odds and stake share a selector.
+          // (e.g. 1.76, 2.74) — never overwrite the rate/odds field.
           if (xIsInput && String(xVal).trim() !== '' && String(xVal).trim() !== String(target)) {
             var xNum = parseFloat(String(xVal).trim());
             if (!isNaN(xNum) && xNum > 1 && xNum < 300 && xNum % 1 !== 0) continue;
@@ -447,6 +448,8 @@ export const buildFillAmountScript = (
       for (var yj = 0; yj < ym.length; yj++) {
         if (ym[yj] === el || ym[yj].__cricketUserTyping) continue;
         if (hasMobilePlus && !ym[yj].closest('.mobile-input-plus.float-right')) continue;
+        // peach777.com: odds/run-line input is readonly+disabled; never overwrite it.
+        if (ym[yj].readOnly || ym[yj].disabled) continue;
         var yIsInput = ym[yj].tagName === 'INPUT' || ym[yj].tagName === 'TEXTAREA';
         var yVal = yIsInput ? ym[yj].value : ym[yj].textContent;
         if (yIsInput && String(yVal).trim() !== '' && String(yVal).trim() !== String(target)) {

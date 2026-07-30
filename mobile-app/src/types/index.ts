@@ -1,6 +1,6 @@
 import { TypeKey } from '../config/types';
 
-export type UserRole = 'SUPER_ADMIN' | 'ADMIN' | 'USER';
+export type UserRole = 'SUPER_ADMIN' | 'ADMIN' | 'MANAGER' | 'USER';
 
 export interface AuthUser {
   id: string;

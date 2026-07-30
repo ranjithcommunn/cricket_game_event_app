@@ -1,193 +1,278 @@
-# Cricket Game Event App — Product Requirements
+# UnityHub — Product Requirements
 
 ## Overview
 
-A real-time cricket game-event broadcasting app. One Admin watches a live match and signals
-simple events (Up / Down) to all connected Users. Each User has pre-configured automation
-that reacts to the matching signal by auto-filling and submitting a game-point entry on a
-saved external site, opened inside the app.
+A real-time cricket game-event broadcasting platform. One Admin watches a live match and signals
+simple events (Up / Down) to all connected Users. Each User has pre-configured automation that
+reacts to the matching signal by auto-filling and submitting a bet entry on saved external sites.
 
-Three roles: **Super Admin**, **Admin**, and **User**.
+Automation runs in two modes:
+- **Mobile app** — in-app WebView with injected JavaScript (original flow)
+- **Chrome Extension** — background service worker + injected watcher script (new, primary flow)
+
+Four roles: **Super Admin**, **Admin**, **Manager**, **User**.
 
 ---
 
 ## 1. Admin Flow
 
-Admin's *only* job: watch the match and press a button. No tabs, no other screen.
+Admin's only job: watch the match and press a button. No tabs, no other screen.
 
-- After login, Admin sees exactly two buttons:
-  - **Up** (Volume Up / signal "1")
-  - **Down** (Volume Down / signal "0")
-- Pressing either button instantly broadcasts that signal to all connected Users in real time.
-- A header icon lets Admin **hide** the screen instantly — it switches to a plain solid-black
-  full-screen view with nothing visible at all (no header, no buttons). Tapping anywhere on that
-  black screen **shows** the normal screen again. Physical volume-button signal triggering keeps
-  working the entire time the screen is hidden.
-- Admin does not manage Settings, URLs, or Analytics — those belong to User and Super Admin
-  respectively. (Analytics briefly lived under Admin during initial build, then was split out
-  into its own Super Admin role per product decision — see §1a.)
+- After login, Admin sees exactly two buttons: **Up** and **Down**
+- Pressing either button instantly broadcasts that signal to all connected Users via Socket.io
+- A header icon lets Admin **hide** the screen instantly — switches to a plain solid-black
+  full-screen view. Tapping anywhere on that black screen shows the normal screen again.
+  Physical volume-button signal triggering keeps working the entire time the screen is hidden.
+- Admin does not manage Settings, URLs, or Analytics.
 
 **Trigger:** Admin button press → broadcast event (`up` / `down`) → all connected Users.
 
 ---
 
-## 1a. Super Admin Flow
+## 2. Super Admin Flow
 
-Separate login, separate role, two tabs — analytics only:
+Separate login, separate role, three tabs:
 
-1. **Users tab** — stat cards (Total Users, Online, Offline) plus the full list of registered
-   Admin/User accounts with live online/offline status. From here Super Admin can:
-   - **Add a new Admin or User account** (name, username, password, role) — no public self-signup,
-     account creation is Super Admin-only.
-   - **Activate / deactivate** any Admin or User account via a toggle. An inactive account cannot
-     log in (enforced server-side at `/auth/login` and `/auth/refresh` — `status !== 'active'`
-     rejects with the same generic "Invalid credentials" error as a wrong password, and any
-     outstanding refresh token is revoked immediately on deactivation). Super Admin accounts
-     themselves cannot be deactivated through this screen.
-   - **Change an account's password** via a key icon per row (min 6 characters). Also revokes
-     that account's outstanding refresh token, forcing a fresh login with the new password. Same
-     Super-Admin-account exemption as deactivation.
-2. **Activity tab** — a merged activity feed: logins, settings changes, URL added/deleted, and
-   signal broadcasts.
+1. **Users tab** — stat cards (Total, Online, Offline) plus the full list of registered
+   Admin / Manager / User accounts with live online/offline status. From here Super Admin can:
+   - **Add a new account** — name, username, password, role (Admin / Manager / User)
+   - **Activate / deactivate** any account via a toggle (inactive accounts cannot log in;
+     outstanding refresh tokens are revoked immediately)
+   - **Change an account's password** via a key icon per row (min 6 characters; forces
+     re-login with the new password)
+   - Super Admin accounts cannot be deactivated or have passwords changed through this screen
 
-Super Admin **cannot** trigger Up/Down signals — that stays exclusive to the Admin role, enforced
-server-side (`requireRole('ADMIN')` for the signal endpoints/socket events, `requireRole('SUPER_ADMIN')`
-for the analytics and user-management endpoints). Two separate concerns, two separate accounts.
+2. **Activity tab** — merged feed: logins, settings changes, URL added/updated/deleted,
+   signal broadcasts, bet results
+
+3. **Bet Stats tab** — per-user summary of total bets, wins, losses, stakes
+
+Super Admin cannot trigger Up/Down signals — enforced server-side (`requireRole('ADMIN')`
+for signal endpoints). Two separate concerns, two separate accounts.
 
 ---
 
-## 2. User Flow
+## 3. Manager Flow
 
-### 2.1 Navigation
+Read-only live dashboard — no signal control, no account management.
 
-After login, User has three tabs:
+- After login, Manager sees only **online (logged-in) User accounts** (not Admins/Super Admins)
+- Each user card shows:
+  - Green online dot + name + @username
+  - **Total site count** (how many URLs saved)
+  - **Active sites** (which sites are currently toggled ON in the Chrome Extension) shown as
+    green chips — e.g. `bxawscf.sky-exchange.com`, `peach777.com`
+  - "No site active" if no site is currently toggled ON
+- Header shows live `X users online` count
+- Auto-refreshes every 10 seconds
+- Logout button
 
-1. **Home**
-2. **Settings**
-3. **Add URL**
+**Active site sync:** When the extension popup opens, it calls `PUT /api/users/me/active-sites`
+with the full list of currently-toggled-ON URLs. On each toggle change, it calls
+`PATCH /api/users/me/active-site` with `{ url, active }`. The backend stores `activeSiteUrls[]`
+on the User document. Manager reads this in real time.
 
-### 2.2 Home Tab
+---
 
-- Displays a grid of **Type** tiles (e.g. All Panel, World 777, New World, NOH 555, Lords Exch,
-  Radhe Exch, Ten Exch, Lotus, Lotus $, Ice Exch, Ice Exch 2, etc.)
-- Tapping a Type tile opens the list of saved URLs under that Type.
-- Tapping a URL opens that site inside an in-app WebView.
+## 4. User Flow (Mobile App)
 
-### 2.3 Settings Tab (global configuration)
+### 4.1 Navigation
 
-- **Default Stake** — default game-point amount (e.g. `50000`)
-- **Direction** — `up` or `down` — this is the **match filter**: determines which Admin signal
-  this User reacts to. (Only one direction is active at a time.)
-- **Game** — currently **"ball" only** (no other option in scope for now)
-- **Per-Type Selector Key** — one identifier field per supported Type, e.g.:
-  - **All Panel / New World / World 777 share a single combined field** (one row in the UI,
-    typically `gameball`) — these three Types were always meant to share one key per the original
-    decision below, and Settings now renders them as one input instead of three independent ones.
-  - NOH 555 → `gameballNoH777`
-  - Radhe Exchange → `gameBallRadheExch`
-  - Ice Exchange → `gameBallIceExch`
-  - Lotus $ → `gameBallLotusDollar`
+After login, User has three tabs: **Home**, **Settings**, **Add URL**
+
+### 4.2 Home Tab
+
+- Grid of Type tiles (All Panel, Lords Exchange, etc.)
+- Tapping a Type tile → list of saved URLs under that Type
+- Tapping a URL → opens that site in an in-app WebView
+
+### 4.3 Settings Tab
+
+- **Default Stake** — default bet amount
+- **Direction** — `up` or `down` — which Admin signal this User reacts to
+- **Game** — `ball` only (no other option in scope)
+- **Per-Type Selector Key** — one identifier per Type, tells automation which DOM elements
+  to target (each site has a different page structure):
+  - All Panel / New World / World 777 → shared `gameball` key
   - Lords Exchange → `gameBallLordsExch`
-  - (extendable per Type as more site types are added)
-  - These keys tell the automation script which element(s) to target on that specific site's
-    page, since each site's page structure is different.
-- **Save Settings** persists all of the above.
+  - (extendable per Type)
 
-### 2.4 Add URL Tab
+### 4.4 Add URL Tab
 
-- **Type** — dropdown to select which Type this URL belongs to (e.g. `allPanel`)
-- **URL** — the external site URL
-- **Save URL** — adds it to the Saved URLs list
-- **Saved URLs list** — shown below, each entry shows index, Type label, URL, and a **Delete** button
+- Type dropdown + URL input + Save
+- Saved URLs list with Delete per entry
 
-### 2.5 Core Trigger Logic
+### 4.5 Core Trigger Logic (WebView)
 
-1. User configures Settings (Default Stake, Direction, Game = ball, per-Type Selector Keys).
-2. User adds one or more URLs under Types via Add URL.
-3. User opens a saved URL from Home → it loads in the in-app WebView (must be **open and
-   loaded in the foreground** — no background/passive triggering).
-4. **As soon as the page finishes loading** — independent of any signal — the app auto-fills the
-   Default Stake amount into the page using that Type's Selector Key. The field is visibly ready
-   before the admin ever broadcasts; nothing is submitted yet.
-5. Admin presses Up or Down → signal broadcasts to all Users.
-6. On the User's device: if the broadcast signal **matches** the User's configured Direction
-   setting, the app automatically clicks the submit/trigger element on the page — no manual tap
-   required. The amount is not re-filled at this point; it was already filled in step 4.
-7. If the broadcast signal does **not** match the User's Direction, nothing happens (the amount
-   stays filled in, but the page is never submitted).
+1. User configures Settings and adds URLs
+2. User opens a saved URL from Home → loads in WebView
+3. On page load: app auto-fills Default Stake using the Type's selector key
+4. Admin presses Up or Down → signal broadcasts to all Users
+5. If signal matches User's Direction → app clicks the submit element automatically
+6. If signal does not match → no action (amount stays filled)
 
-**Scope note:** Auto-trigger only works for the single URL currently open and loaded in the
-WebView — not for all saved URLs simultaneously, and not while the app is backgrounded.
+Scope: auto-trigger works only for the URL currently open in the foreground WebView.
 
 ---
 
-## 3. Out of Scope (for now)
+## 5. Chrome Extension Flow
 
-- "Bat" game option (only "ball" is in scope currently)
-- Background/passive triggering when WebView is not open
-- Any Admin feature beyond the two signal buttons
-- Per-URL overrides of Direction/Stake (Settings are global per User, not per saved URL)
+The Chrome Extension is the **primary automation interface** for Users. It replaces the need
+to keep the mobile app's WebView open and allows automation across multiple tabs simultaneously.
+
+### 5.1 Architecture
+
+- **Manifest V3** service worker (`background.js`)
+- **Popup UI** (`popup.html` / `popup.ts`) — login, site list, settings, logs, add URL
+- **Content script** (`content.js`) — keepAlive ping to background
+- Socket.io connection in the service worker, authenticated via JWT
+- Watcher injected into betting site tabs via `chrome.scripting.executeScript` (`world: MAIN`)
+  so it can access the site's own JavaScript (React state, jQuery, etc.)
+
+### 5.2 Extension Popup
+
+**Login view:**
+- Username + password → `POST /api/auth/login`
+- On success: token, userId, username, role stored in `chrome.storage.local`
+- Logs: `Logged in as {username}` (ok)
+
+**Main view (Sites tab):**
+- Fetches URLs from `GET /api/urls`, merges with local `siteConfigs` (preserves toggle state)
+- Each site row: toggle ON/OFF + hostname label (clickable — opens site in new tab) + stake input
+- **Toggle ON:**
+  - Saves active=true to `siteConfigs`
+  - Calls `PATCH /api/users/me/active-site { url, active: true }` — syncs to backend
+  - Sends `INJECT_WATCHER` message to background service worker
+  - Logs: `Site {hostname} activated (stake: X)`
+- **Toggle OFF:**
+  - Saves active=false
+  - Calls `PATCH /api/users/me/active-site { url, active: false }`
+  - Logs: `Site {hostname} deactivated`
+- **On popup open:** calls `PUT /api/users/me/active-sites` with all currently-active URLs
+  (full sync so backend always reflects current state even after browser restart)
+- Stake input change: updates `siteConfigs`, re-sends `INJECT_WATCHER` if site is active
+  Logs: `Stake updated: {hostname} → ₹X`
+- `Toggle sites active before signal fires.` hint shown below site list
+
+**Settings tab:**
+- Default Stake, Direction (Up/Down), per-Type Selector Keys
+- Save persists to `chrome.storage.local` and `PATCH /api/settings`
+
+**Add URL tab:**
+- Type dropdown + URL input → `POST /api/urls`
+- Refreshes site list on success
+
+**Logs section (bottom of popup):**
+- Shows last 50 events in reverse-chronological order (green = ok, white = info, red = error)
+- Events: socket connect/disconnect, site activated/deactivated, stake changes, login/logout
+- Clear button
+- Stored in `chrome.storage.local` — persists across popup open/close
+
+**Logout:**
+- Logs: `Logged out`
+- Clears `chrome.storage.local` (auth, siteConfigs, userSettings, logs)
+
+### 5.3 Background Service Worker
+
+- Connects to Socket.io server with JWT on startup
+- Listens for `signal_received` event: `{ signal: 'up' | 'down' }`
+- On signal received:
+  - Reads `siteConfigs` and `userSettings` from storage
+  - Filters to active sites that match user's Direction
+  - For each matching active site: finds the tab with that URL open, runs the watcher injection
+- On `INJECT_WATCHER` message from popup:
+  - Clears any existing watcher interval (`window.__cricketExtWatcherInterval`)
+  - Starts a new 1-second polling loop on the target tab
+  - Loop fills the stake field, then waits for a matching signal to click the bet button
+
+### 5.4 Watcher Injection (per tab)
+
+- Polls every 1 second for the stake input using an ordered selector list
+- Fills using native HTMLInputElement prototype setter + `input`/`change` events
+  (same technique as mobile WebView to work with React-controlled inputs)
+- jQuery `trigger('change')` also dispatched for jQuery-based sites
+- On matching signal: clicks the Place Bet / confirm button
+- **Decimal-step guard:** skips any input with `step < 1` (e.g. Rate/Odds fields with
+  `step="0.01"`) to avoid overwriting the wrong field on sites with multiple numeric inputs
+
+### 5.5 Site-Specific Selector Profiles
+
+Each URL type maps to a selector profile defining which DOM elements to target:
+
+| Profile | Used for |
+|---|---|
+| `gameball` | allPanel, newWorld, world777 and most white-label sites |
+| `gameballAntiBot` | sites with anti-bot protections requiring trusted click events |
+| `gameBallLordsExch` | lordsx.com (Lords Exchange) |
+
+- Amount selectors are ordered from most-specific to least-specific to avoid hitting the wrong
+  field (e.g. r777.us has both a Rate input `step="0.01"` and a Stake input `type="number"` —
+  specific selectors must come first)
+- Button selectors similarly ordered: `span.btn-place-bet.btn-green` before generic
+  `span.btn-place-bet` to avoid clicking quickpick buttons on r777.us
+
+### 5.6 Known Verified Sites
+
+Automation has been verified against (stake fill + bet button):
+- allPanel white-label sites (gameball profile)
+- r777.us — two-input betslip, specific selector ordering required
+- lordsx.com (Lords Exchange) — `data-variant="secondary"` button, custom profile
+- sam247online.com
+- bxawscf.sky-exchange.com, peach777.com, skybet365.live, royalexh.com, and others
 
 ---
 
-## 4. Open Questions / To Confirm
+## 6. Authentication & Security
 
-- [x] Should a User be able to set different Direction/Stake per individual saved URL, or is
-      one global Direction/Stake per User always correct?
-      → **Confirmed: one global Direction/Stake per User. No per-URL override for now.**
-- [x] When multiple Types share a tile group (e.g. AllPanel/NewWorld/World777 share `gameball`),
-      is the Selector Key always identical across all URLs of that Type, or can it vary per URL?
-      → **Decision: fixed per Type in Settings.** Same Selector Key applies to every URL under
-      that Type — no per-URL override. Add URL screen stays as-is (Type + URL only).
-- [x] What happens if the User has no URL open when Admin broadcasts — is it just a no-op, or
-      should there be a missed-event log?
-      → **Decision: no-op.** No missed-event log for now — out of scope, can revisit later.
+- **Single device login:** each user can only be logged in on one device at a time.
+  A random `activeSessionId` is set on login and validated on every authenticated request.
+  A new login clears the previous session, forcing the old device out.
+- JWT access tokens (short-lived) + refresh tokens (hashed in DB)
+- Inactive accounts rejected at `/auth/login` and `/auth/refresh`
+- Role-based middleware: `requireRole(...)` enforced server-side on all sensitive endpoints
+- Rate limiting on all `/api` routes (100 req / 15 min window)
 
 ---
 
-## 5. Technical Decisions
+## 7. Backend
 
-- **Automation method:** Injected JavaScript inside the WebView, split into two independent
-  scripts (`webview.injectJavaScript(...)`), since these are third-party pages we don't control:
-  - **Fill script** — runs once on `onLoadEnd`, regardless of signal. Finds the amount field via
-    `document.querySelector(selectorKey)` and sets it. For React-controlled inputs, a plain
-    `el.value = x` assignment is silently ignored by React's own state (React patches the native
-    value setter to track changes) — the script calls the **native** `HTMLInputElement` prototype
-    setter directly before dispatching the `input`/`change` events, so React's state actually
-    picks up the new value instead of just the DOM looking filled.
-  - **Click script** — runs only on a matching signal. Finds and clicks the submit/confirm
-    element. Does not touch the amount field — it relies on the fill script having already run.
-  - Each Selector Key (e.g. `gameball`) maps to **lists of fallback selectors**, not single
-    strings — the script tries each one in order and uses whichever matches the page that's
-    actually open. This lets one key cover multiple, structurally different site DOMs under the
-    same Type (e.g. real allPanel sites alongside a test target) without the User needing to
-    switch keys depending on which saved URL they opened.
-- **Auto-submit scope:** Fill happens immediately on page load; submit/confirm only happens on a
-  matching signal, with no manual tap required from the User. (Risk: if a Selector Key is wrong or
-  the site's page structure changes, it could fill or submit against the wrong element — worth
-  testing each Type's selector carefully before relying on it live.)
-- **User account creation:** Admin/manual only — no public self-signup screen. Users are created
-  via the seed script or an admin-only creation flow, same approach as the two test accounts
-  created earlier. The Login screen only authenticates existing accounts.
-- **Real-site selector coverage:** the `gameball` key's fallback list has been verified against
-  14+ real betting-exchange sites (read-only DOM inspection, never an actual bet submitted during
-  verification) — most turned out to share a small number of common white-label templates, so one
-  fallback list covers many domains at once. If a covered site's frontend changes later, that
-  specific site's automation can silently stop working (no crash, just no auto-fill/click) until
-  its selectors are re-verified and updated in `selectorProfiles.ts`.
+- **Stack:** Node.js + Express + TypeScript + MongoDB (Mongoose) + Socket.io
+- **Hosting:** EC2 (Ubuntu 22.04) + Nginx reverse proxy + PM2 process manager
+- **Deploy flow:** push to GitHub → SSH to server → `bash deploy/deploy.sh`
+  (git pull → npm install → npm build → pm2 restart)
+- **Key endpoints:**
+  - `POST /api/auth/login` / `/api/auth/refresh` / `/api/auth/logout`
+  - `GET/POST/PATCH/DELETE /api/urls`
+  - `GET/PATCH /api/settings`
+  - `POST /api/signals` (Admin only)
+  - `GET /api/admin/users` + user management (Super Admin only)
+  - `GET /api/admin/logs` / `/api/admin/bet-stats` (Super Admin only)
+  - `GET /api/manager/dashboard` (Manager only — online users + active sites)
+  - `PATCH /api/users/me/active-site` — toggle one site active/inactive
+  - `PUT /api/users/me/active-sites` — bulk sync full active list (called on popup open)
 
 ---
 
-## 6. Production Deployment
+## 8. Future: AI Signal Generation
 
-- **Backend** is deployed and live (Hostinger Node.js hosting) — the mobile app's `serverUrl`
-  points at it directly, no LAN IP or same-WiFi requirement for testing.
-- `app.set('trust proxy', 1)` is required for correct rate-limiting behind Hostinger's reverse
-  proxy (it sets `X-Forwarded-For`, which `express-rate-limit` rejects without this).
-  Global `uncaughtException`/`unhandledRejection` handlers log the real error before exiting, so
-  any future crash leaves a clear cause in the logs instead of disappearing silently.
-- **Mobile app** is built as a standalone Android APK via EAS Build (`eas.json` has `production`
-  and `apk` profiles) — distributable directly to test devices without the Play Store. Display
-  name is **"Cricket Game"** (internal slug/package/bundle id unchanged).
-- The app icon is a flat cricket bat + ball glyph in the app's existing brand colors (replacing an
-  earlier placeholder that was a blank image).
+Planned next phase — replacing manual Admin button presses with AI-generated signals:
+
+- **Phase 1 (Rule-based):** Poll live cricket API (e.g. CricAPI) every 5-10s.
+  Apply logic rules (wicket fell → DOWN, boundaries → UP, run-rate pressure → DOWN).
+  Auto-emit signal through existing Socket.io pipeline. Fast to build, free, deterministic.
+
+- **Phase 2 (LLM-based):** Feed live match state as text to Claude API.
+  Claude responds with UP/DOWN + reasoning. More nuanced, ~$0.001/signal.
+
+The existing signal infrastructure (socket emit → extension watcher → bet) stays unchanged —
+only the signal source changes from human Admin to AI.
+
+---
+
+## 9. Out of Scope (for now)
+
+- "Bat" game option (only "ball" in scope)
+- Background/passive triggering in mobile WebView when not in foreground
+- Per-URL overrides of Direction/Stake (Settings are global per User)
+- AI signal generation (planned next phase)
+- Chrome Extension distribution via Chrome Web Store (currently loaded unpacked)
