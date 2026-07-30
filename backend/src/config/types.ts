@@ -2,6 +2,7 @@
 // and saved-urls modules so both validate against the same set.
 export const TYPE_KEYS = [
   'allPanel',
+  'skyPanel',
   'world777',
   'newWorld',
   'noh555',
