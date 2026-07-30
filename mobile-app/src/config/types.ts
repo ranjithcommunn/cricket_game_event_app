@@ -1,6 +1,5 @@
 export const TYPE_KEYS = [
   'allPanel',
-  'skyPanel',
   'world777',
   'newWorld',
   'noh555',
@@ -26,7 +25,6 @@ export interface TypeTile {
 // visible: false → hidden in Home and Settings until explicitly re-enabled.
 export const TYPE_TILES: TypeTile[] = [
   { key: 'allPanel',      label: 'All Panel',  color: '#2ec4b6', visible: true  },
-  { key: 'skyPanel',      label: 'Sky Panel',  color: '#38bdf8', visible: true  },
   { key: 'lordsExchange', label: 'Lords Exch', color: '#e8457c', visible: true  },
   { key: 'world777',      label: 'World 777',  color: '#9b5de5', visible: false },
   { key: 'newWorld',      label: 'New World',  color: '#f3a712', visible: false },
