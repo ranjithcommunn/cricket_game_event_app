@@ -25,6 +25,8 @@ const NEW_URLS: { url: string; type: string }[] = [
   { url: 'https://skybet365.live',           type: 'allPanel' },
   { url: 'https://peach777.com',             type: 'allPanel' },
   { url: 'https://sam247online.com',         type: 'allPanel' },
+  { url: 'https://playinboss.com',           type: 'allPanel' },
+  { url: 'https://playinmatch99.com',        type: 'allPanel' },
 ];
 
 const run = async (): Promise<void> => {

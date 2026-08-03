@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>UnityHub</title>
+    <link rel="stylesheet" href="../popup/popup.css" />
+  </head>
+  <body>
+    <div id="app">
+      <!-- Login view -->
+      <div id="view-login" class="view hidden">
+        <div class="logo">UnityHub</div>
+        <div class="subtitle">AI Assistant</div>
+        <form id="form-login">
+          <input
+            id="inp-username"
+            type="text"
+            placeholder="Username"
+            autocomplete="username"
+          />
+          <input
+            id="inp-password"
+            type="password"
+            placeholder="Password"
+            autocomplete="current-password"
+          />
+          <button type="submit" id="btn-login">Login</button>
+          <p id="login-error" class="error hidden"></p>
+        </form>
+      </div>
+
+      <!-- Main view -->
+      <div id="view-main" class="view hidden">
+        <div class="header">
+          <div class="header-left">
+            <span id="dot-status" class="dot dot-disconnected"></span>
+            <span id="lbl-username"></span>
+          </div>
+          <button id="btn-logout" class="btn-ghost">Logout</button>
+        </div>
+
+        <!-- Tab panels -->
+        <div id="tab-sites" class="tab-panel">
+          <div class="sites-header">
+            <span class="section-title" style="margin-bottom: 0"
+              >Your Sites</span
+            >
+            <span class="col-label">Set Stake</span>
+          </div>
+          <div id="site-list"></div>
+
+          <div class="footer-note">
+            Toggle sites active before signal fires.
+          </div>
+
+          <div class="logs-section">
+            <div class="logs-header">
+              <span class="section-title">Logs</span>
+              <button id="btn-clear-logs" class="btn-ghost">Clear</button>
+            </div>
+            <div id="log-list"></div>
+          </div>
+        </div>
+
+        <div id="tab-settings" class="tab-panel hidden">
+          <div class="settings-group">
+            <label class="settings-label">DEFAULT STAKE</label>
+            <input
+              id="set-default-stake"
+              type="number"
+              class="settings-input"
+              min="1"
+              placeholder="500"
+            />
+          </div>
+
+          <div class="settings-group">
+            <label class="settings-label">DIRECTION</label>
+            <div class="dir-toggle">
+              <button id="dir-up" class="dir-btn dir-active">Up</button>
+              <button id="dir-down" class="dir-btn">Down</button>
+            </div>
+          </div>
+
+          <div class="settings-group">
+            <label class="settings-label">GAME</label>
+            <div class="settings-static">
+              Ball <span class="settings-hint">only option for now</span>
+            </div>
+          </div>
+
+          <div class="settings-group">
+            <label class="settings-label">SELECTOR KEYS (per Type)</label>
+            <div class="selector-key-row">
+              <span class="sk-label">All Panel</span>
+              <select id="sk-allPanel" class="settings-select">
+                <option value="gameball">gameball</option>
+                <option value="gameballAntiBot">gameballAntiBot</option>
+              </select>
+            </div>
+            <div class="selector-key-row">
+              <span class="sk-label">Lords Exch</span>
+              <select id="sk-lordsExchange" class="settings-select">
+                <option value="gameBallLordsExch">gameBallLordsExch</option>
+                <option value="gameball">gameball</option>
+              </select>
+            </div>
+          </div>
+
+          <button id="btn-save-settings" class="btn-save">SAVE SETTINGS</button>
+          <p id="settings-saved" class="settings-saved hidden">
+            Settings saved.
+          </p>
+        </div>
+
+        <div id="tab-addurl" class="tab-panel hidden">
+          <div class="settings-group">
+            <label class="settings-label">URL</label>
+            <input
+              id="add-url-input"
+              type="url"
+              class="settings-input"
+              placeholder="https://example.com"
+            />
+          </div>
+          <div class="settings-group">
+            <label class="settings-label">TYPE</label>
+            <select id="add-url-type" class="settings-select">
+              <option value="allPanel">allPanel</option>
+              <option value="skyPanel">skyPanel</option>
+              <option value="world777">world777</option>
+              <option value="newWorld">newWorld</option>
+              <option value="noh555">noh555</option>
+              <option value="lordsExchange">lordsExchange</option>
+              <option value="radheExchange">radheExchange</option>
+              <option value="tenExchange">tenExchange</option>
+              <option value="lotus">lotus</option>
+              <option value="lotusDollar">lotusDollar</option>
+              <option value="iceExchange">iceExchange</option>
+              <option value="iceExchange2">iceExchange2</option>
+            </select>
+          </div>
+          <button id="btn-add-url" class="btn-save">ADD URL</button>
+          <p id="add-url-status" class="settings-saved hidden"></p>
+        </div>
+
+        <!-- Bottom nav -->
+        <nav class="bottom-nav">
+          <button id="nav-sites" class="nav-btn nav-active">
+            <span class="nav-icon">🏠</span>
+            <span>Sites</span>
+          </button>
+          <button id="nav-settings" class="nav-btn">
+            <span class="nav-icon">⚙️</span>
+            <span>Settings</span>
+          </button>
+          <button id="nav-addurl" class="nav-btn">
+            <span class="nav-icon">➕</span>
+            <span>Add URL</span>
+          </button>
+        </nav>
+      </div>
+
+      <!-- Loading -->
+      <div id="view-loading" class="view">
+        <div class="spinner"></div>
+      </div>
+    </div>
+    <script src="../popup.js"></script>
+  </body>
+</html>

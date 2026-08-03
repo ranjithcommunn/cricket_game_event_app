@@ -1,0 +1,212 @@
+// Mirrors the gameball profile from mobile-app/src/config/selectorProfiles.ts
+// Keep in sync when new sites are added.
+
+export const AMOUNT_SELECTORS = [
+  '#stake-input',
+  'input[placeholder="Amount"]',
+  'input[placeholder="Enter amount"]',
+  'input#stake',
+  'input[id^="stake_"]',
+  '.bet-mobile-show input.form-control',
+  'input[placeholder="Stack"]',
+  '.mv-stakes input.form-control',
+  'input.set-stake-form-input',
+  'input.betStack-inputInp:not([disabled])',
+  '.bet-table input.form-control:not([readonly])',
+  'span#stake',
+  'input[pbautofocus]',
+  'input[formcontrolname="stake"]',
+  '.justify-between.mx-2.gap-2 > input',
+  'input.profit-input',
+  '.inputset .stakeinput',
+  '.stake-ctn input.row-input',
+  '#stakeInput',
+  '#dcModalInput',
+  'input.bs_stakes_i',
+  'td.col-stake input',
+  'input[id^="bet-stake-"]',
+  'input[id^="betAmount"]',
+  'input.MuiInputBase-inputAdornedEnd:not(.MuiInputBase-inputAdornedStart)',
+  'input#outlined-adornment-weight[placeholder="0"]',
+  'input#outlined-adornment-weight',
+  '.BetPlacing__stake input.native-input',
+  // r777.us desktop: two bet-amt inputs — Rate (type="text", step="0.01") and
+  // Stake (type="number"). Specific selectors MUST come before bare input.bet-amt.
+  'input.bet-amt[type="number"]',
+  '.betslip-group:not(.mr-1) input.bet-amt',
+  '.mobile-input-plus.float-right input.bet-amt',
+  '.mobile-input-plus.float-right input.form-control',
+  'input.bet-amt',
+  '.place-bet-stake input.form-control',
+  'input[placeholder^="Min Stake"]',
+  '.bet-amount-box input.form-control',
+  'input[name="stake"]',
+  'input.stakeinput.w-100',
+  'input.stakeinput',
+  '.score-btn input.btn-input',
+  'input[placeholder="Stake"]',
+  // sky-exchange.com / bxawscf.sky-exchange.com
+  'dd.col-stake input#inputStake',
+  'input#inputStake',
+  // lordsx.com
+  'input[placeholder="Enter Stake"]',
+];
+
+const COMMON_BUTTON_SELECTORS = [
+  '.place-bet-btn-box button.btn-success',
+  '.place-bet-action-buttons button.btn-success',
+  '.place-bet-modal button.btn-primary',
+  'button.ready-place-bet-btn',
+  'button.BetPlacing__btn--place',
+  'button.btn-betplace',
+  'button.btn-place-bet',
+  'button.place-bet-btn',
+  'button.place-bet',
+  'input#fancyBet',
+  '.placeBetCol input[type="button"]',
+  'input[value^="PLACE BET"]',
+  'button.btn-po',
+  'a#placeBet',
+  'button[id^="btnPlaceBet"]',
+  'button.btn-send',
+  'button.place-btn',
+  'button.border-border_color_placeBetBtn',
+  'button.dcPlaceBetBtn',
+  'button.bs_pb',
+  '.bets-btn button[type="submit"]',
+  // r777.us desktop: Place Bet is <span class="btn-place-bet btn-green">.
+  // Must match before bare span.btn-place-bet which also hits the quickpick spans (btn-ask).
+  'span.btn-place-bet.btn-green',
+  'span.btn-place-bet',
+  'button.btn-placebet',
+  '.place-bet-btn button.btn-primary',
+  '.place-bt-bet',
+  'a[ng-click="ctrl.submitBet()"]',
+  'button.btn-bet',
+  '.w-65.shadow-md.cursor-pointer',
+  '.confirmation-buttons button.submit',
+  '.footer button.submit',
+  '.bg-green-600.border-green-700',
+  'button.place-but',
+  'button.placeBetBtn',
+  'button[type="submit"]',
+  // sky-exchange.com — Place Bets is an <a> tag with id="placeBets"
+  'a#placeBets',
+];
+
+export const UP_BUTTON_SELECTORS = [
+  '.bet-up-btn',
+  '#bet_place_btn',
+  ...COMMON_BUTTON_SELECTORS,
+];
+
+export const DOWN_BUTTON_SELECTORS = [
+  '.bet-down-btn',
+  '#bet_place_cnt',
+  ...COMMON_BUTTON_SELECTORS,
+];
+
+export const CONFIRM_SELECTORS = ['a[ng-click="modalOptions.ok()"]'];
+export const DISPLAY_SELECTORS = ['.betslip_stake'];
+
+export interface SelectorProfile {
+  amountSelectors: string[];
+  upButtonSelectors: string[];
+  downButtonSelectors: string[];
+  confirmSelectors: string[];
+  displaySelectors: string[];
+}
+
+// Mirrors SELECTOR_PROFILE_REGISTRY from mobile-app/src/config/selectorProfiles.ts
+// trustedClick (chrome.debugger) makes nativeTap unnecessary — all profiles use it.
+export const SELECTOR_PROFILES: Record<string, SelectorProfile> = {
+  gameball: {
+    amountSelectors:    AMOUNT_SELECTORS,
+    upButtonSelectors:  UP_BUTTON_SELECTORS,
+    downButtonSelectors: DOWN_BUTTON_SELECTORS,
+    confirmSelectors:   CONFIRM_SELECTORS,
+    displaySelectors:   DISPLAY_SELECTORS,
+  },
+  gameballAntiBot: {
+    amountSelectors:    AMOUNT_SELECTORS,
+    upButtonSelectors:  UP_BUTTON_SELECTORS,
+    downButtonSelectors: DOWN_BUTTON_SELECTORS,
+    confirmSelectors:   CONFIRM_SELECTORS,
+    displaySelectors:   DISPLAY_SELECTORS,
+  },
+  gameBallLordsExch: {
+    amountSelectors:    ['input[placeholder="Enter Stake"]'],
+    upButtonSelectors:  ['button[data-slot="button"][data-variant="secondary"]', 'button[data-slot="button"][data-variant="default"]'],
+    downButtonSelectors: ['button[data-slot="button"][data-variant="secondary"]', 'button[data-slot="button"][data-variant="default"]'],
+    confirmSelectors:   [],
+    displaySelectors:   [],
+  },
+};
+
+// ── Site URL-building registry ────────────────────────────────────────────────
+// Defines how to build a market URL for each site domain when copy-bet needs to
+// navigate a copy site to the same match.  First matching entry wins.
+// Adding a new site = add one entry here; no core logic changes needed.
+
+export const SITE_URL_REGISTRY: Array<{
+  match: (hostname: string) => boolean;
+  buildUrl: (
+    origin: string,
+    hostname: string,
+    eventId: string,
+    sourcePath: string,
+    storedMarketIds: Map<string, string>
+  ) => string | null;
+}> = [
+  {
+    // sky24x7.co uses its own internal event IDs — Betfair eventId won't work here
+    match: h => h === 'sky24x7.co' || h.endsWith('.sky24x7.co'),
+    buildUrl: () => null,
+  },
+  {
+    // sky-exchange.com family: query-param routing, needs marketId for fancy bet table
+    match: h => h === 'sky-exchange.com' || h.endsWith('.sky-exchange.com'),
+    buildUrl: (origin, hostname, eventId, sourcePath, marketIds) => {
+      const srcMid = sourcePath.match(/marketId=([\d.]+)/)?.[1];
+      const knownMid = srcMid ?? marketIds.get(hostname);
+      return `${origin}/exchange/member/fullMarket?eventType=4&eventId=${eventId}${knownMid ? `&marketId=${knownMid}` : ''}`;
+    },
+  },
+  {
+    // skybet365.live and other skyPanel hash-routing clones
+    match: h => h === 'skybet365.live' || h.endsWith('.skybet365.live'),
+    buildUrl: (origin, _h, eventId) => `${origin}/#/fullmarkets/${eventId}`,
+  },
+  {
+    // Default: Angular hash routing — works for allPanel, world777, newWorld,
+    // noh555, radheExchange, tenExchange, lotus, iceExchange, etc.
+    match: () => true,
+    buildUrl: (origin, _h, eventId) => `${origin}/#/fullmarkets/${eventId}`,
+  },
+];
+
+export function buildSiteMarketUrl(
+  siteUrl: string,
+  eventId: string,
+  sourcePath: string,
+  storedMarketIds: Map<string, string>
+): string | null {
+  try {
+    const { origin, hostname } = new URL(siteUrl);
+    const strategy = SITE_URL_REGISTRY.find(s => s.match(hostname));
+    return strategy ? strategy.buildUrl(origin, hostname, eventId, sourcePath, storedMarketIds) : null;
+  } catch {
+    return null;
+  }
+}
+
+export const DEFAULT_SETTINGS = {
+  defaultStake: 500,
+  direction: 'up' as 'up' | 'down',
+  selectorKeys: { allPanel: 'gameball', skyPanel: 'gameball', lordsExchange: 'gameBallLordsExch' },
+};
+
+export function profileForType(urlType: string, selectorKeys: Record<string, string>): SelectorProfile {
+  const key = selectorKeys[urlType] ?? selectorKeys['allPanel'] ?? 'gameball';
+  return SELECTOR_PROFILES[key] ?? SELECTOR_PROFILES['gameball'];
+}
