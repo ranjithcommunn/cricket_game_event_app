@@ -138,7 +138,7 @@ to keep the mobile app's WebView open and allows automation across multiple tabs
 
 **Main view (Sites tab):**
 - Fetches URLs from `GET /api/urls`, merges with local `siteConfigs` (preserves toggle state)
-- Each site row: toggle ON/OFF + hostname label (clickable — opens site in new tab) + stake input
+- Each site row: toggle ON/OFF + hostname label (clickable — opens site in new tab) + **copy button (⧉)** + stake input
 - **Toggle ON:**
   - Saves active=true to `siteConfigs`
   - Calls `PATCH /api/users/me/active-site { url, active: true }` — syncs to backend
@@ -148,6 +148,9 @@ to keep the mobile app's WebView open and allows automation across multiple tabs
   - Saves active=false
   - Calls `PATCH /api/users/me/active-site { url, active: false }`
   - Logs: `Site {hostname} deactivated`
+- **Copy button (⧉):** toggles `copyEnabled` on a site — marks it as a copy-bet mirror target.
+  Any click detected on another active site is replicated to all `copyEnabled` sites.
+  Logs: `Copy-bet enabled/disabled: {hostname}`
 - **On popup open:** calls `PUT /api/users/me/active-sites` with all currently-active URLs
   (full sync so backend always reflects current state even after browser restart)
 - Stake input change: updates `siteConfigs`, re-sends `INJECT_WATCHER` if site is active
@@ -185,7 +188,81 @@ to keep the mobile app's WebView open and allows automation across multiple tabs
   - Starts a new 1-second polling loop on the target tab
   - Loop fills the stake field, then waits for a matching signal to click the bet button
 
-### 5.4 Watcher Injection (per tab)
+### 5.4 Copy-Bet Engine (Bidirectional Bet Mirroring)
+
+The extension can mirror a user's manual click on one betting site to one or more other open
+betting sites automatically. This works independently of the Admin signal flow.
+
+**How it works:**
+
+1. User manually clicks an odds cell on any open betting site (source tab)
+2. The content script detects the click and parses it into `{ name, side, odds }`
+3. An `ODDS_CLICKED` message is sent to the service worker
+4. The service worker finds all `copyEnabled + active` sites (excluding the source)
+5. For each copy target, `findMarketOddsTarget` runs on that tab to locate the matching button
+6. A CDP `Input.dispatchMouseEvent` trusted click is dispatched on the matched button
+
+**Source detection (content.ts):**
+
+- Listens for `click` events on all pages (`<all_urls>`)
+- Two parsers: **tableParser** (sites using `<table><tr><td>`) and **divParser** (div/button sites)
+- Both parsers extract `{ name, side: BACK|LAY, odds }` from the clicked element
+- Handles numbered class variants: `back1`/`back2`/`back3`/`lay1`/`lay2`/`lay3`
+  (used by Match Odds 3-column price display on sites like royaleexch.com)
+- Filters bet-slip false positives: `<button>` elements without a betting class on themselves
+  or their immediate parent are skipped (prevents "Place Bet" triggering a copy-bet)
+- Action word filter: market names matching `place`, `submit`, `confirm`, `cancel` etc. are
+  discarded both in content.ts and as a final guard in the service worker
+
+**Destination matching (findMarketOddsTarget — runs in MAIN world via executeScript):**
+
+- Scans all elements matching `[class*="back"],[class*="lay"],[class*="yes"],[class*="no"]`
+- Filters via `isBetBtn`: must have a betting class token AND numeric odds; headers excluded
+- `getSide`: maps `back`/`yes`/`back1`/`back2`/`back3` → BACK; `lay`/`no`/`lay1`… → LAY
+- `extractName`: walks up from the button, tries dedicated name selectors first
+  (`.market-nation-name`, `.nation-name`, `.runner-name`, `.selection-name`) then falls back
+  to token-based text walking (excludes text inside back/lay subtrees and `<small>` nodes)
+- Scores each candidate: **name 70% + side 20% + odds 10%**
+  - Name similarity: Sørensen–Dice coefficient on bigrams
+  - Odds similarity: `1 − |a−b| / max(a,b)`
+  - Minimum threshold to click: **90%**
+
+**Match-title decomposition (`v`-split):**
+
+Sites display runner names differently — some show the full match title
+("West Indies v Pakistan") while others show the individual runner name ("West Indies").
+To handle both directions:
+- If the **source name** looks like `"A v B"`, it is split into components.
+  Each component is scored against the candidate; the best score is used.
+- If the **candidate name** looks like `"A v B"`, the source name is scored against
+  each component; again the best is used.
+- This means both "West Indies" and "Pakistan" reach 100% name similarity when the
+  source is "West Indies v Pakistan". Odds then break the tie.
+
+**Click dispatch:**
+
+- After a match is found, the target element is scrolled into view and marked with
+  `data-cext="1"` (for debug inspection)
+- Center viewport coordinates are computed from `getBoundingClientRect()`
+- `chrome.debugger` CDP `Input.dispatchMouseEvent` is used for `pointerdown`, `mousedown`,
+  `mouseup`, `click` in sequence, producing `isTrusted = true` events that Angular/React zones respond to
+- If CDP fails, falls back to Angular zone click: `getAllAngularTestabilities()._ngZone.run(() => el.click())`
+
+**Loop prevention:**
+
+- When a copy-bet click is injected into a tab, that tab's ID is added to `copyBetInFlight` (10s TTL)
+- The `ODDS_CLICKED` handler ignores messages from tabs currently in `copyBetInFlight`
+- When the Admin signal fires a Place Bet click, those tabs are also added to `copyBetInFlight` (15s TTL)
+
+**Broadcast log entries (visible in popup):**
+- `SOURCE | {name} | {side} | odds={x}` — click detected on source tab
+- `Copy-bet: mirroring → {hostname}` — injection scheduled
+- `MATCH | "{runner}" {side} odds={x} score={n}%` — button found and clicked
+- `NO MATCH | "{name}" | best="{runner}" {n}%` — no candidate reached 90%
+- `[TGT] tag=… cls="…"` — exact element that was clicked (for debugging)
+- `SKIP slip-btn: "{name}"` — false-positive bet-slip button filtered
+
+### 5.5 Watcher Injection (per tab)
 
 - Polls every 1 second for the stake input using an ordered selector list
 - Fills using native HTMLInputElement prototype setter + `input`/`change` events
@@ -195,7 +272,7 @@ to keep the mobile app's WebView open and allows automation across multiple tabs
 - **Decimal-step guard:** skips any input with `step < 1` (e.g. Rate/Odds fields with
   `step="0.01"`) to avoid overwriting the wrong field on sites with multiple numeric inputs
 
-### 5.5 Site-Specific Selector Profiles
+### 5.6 Site-Specific Selector Profiles
 
 Each URL type maps to a selector profile defining which DOM elements to target:
 
@@ -211,14 +288,19 @@ Each URL type maps to a selector profile defining which DOM elements to target:
 - Button selectors similarly ordered: `span.btn-place-bet.btn-green` before generic
   `span.btn-place-bet` to avoid clicking quickpick buttons on r777.us
 
-### 5.6 Known Verified Sites
+### 5.7 Known Verified Sites
 
-Automation has been verified against (stake fill + bet button):
+Signal automation (stake fill + bet button) verified on:
 - allPanel white-label sites (gameball profile)
 - r777.us — two-input betslip, specific selector ordering required
 - lordsx.com (Lords Exchange) — `data-variant="secondary"` button, custom profile
-- sam247online.com
-- bxawscf.sky-exchange.com, peach777.com, skybet365.live, royalexh.com, and others
+- sam247online.com, bxawscf.sky-exchange.com, peach777.com, skybet365.live, and others
+
+Copy-bet mirroring additionally verified on:
+- **nitinn247.com → royaleexch.com** — Fancy, Bookmaker, and Match Odds markets
+- **royaleexch.com → nitinn247.com** — bidirectional; Match Odds uses `back1`/`lay1` classes
+- Match Odds runner disambiguation works for both same-name-format and cross-format sites
+  (runner name ↔ full match title)
 
 ---
 
