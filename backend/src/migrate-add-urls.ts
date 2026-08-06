@@ -27,6 +27,16 @@ const NEW_URLS: { url: string; type: string }[] = [
   { url: 'https://sam247online.com',         type: 'allPanel' },
   { url: 'https://playinboss.com',           type: 'allPanel' },
   { url: 'https://playinmatch99.com',        type: 'allPanel' },
+  { url: 'https://www.guru365.io',           type: 'allPanel' },
+  { url: 'https://www.onex777.com',          type: 'allPanel' },
+  { url: 'https://mahiplay.club',            type: 'allPanel' },
+  { url: 'https://khelking.buzz',            type: 'allPanel' },
+  { url: 'https://www.vipking.site',         type: 'allPanel' },
+  { url: 'https://ult.regibet365.live',      type: 'allPanel' },
+  { url: 'https://paribook247.pro',          type: 'allPanel' },
+  { url: 'https://govinda247.pro',           type: 'allPanel' },
+  { url: 'https://www.mahakal365.com',       type: 'allPanel' },
+  { url: 'https://www.funbuzz9.in',          type: 'allPanel' },
 ];
 
 const run = async (): Promise<void> => {
