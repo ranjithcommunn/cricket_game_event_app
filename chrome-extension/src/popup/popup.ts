@@ -52,19 +52,29 @@ async function popupLog(text: string, kind: 'info' | 'ok' | 'error' = 'info') {
 // ── API ───────────────────────────────────────────────────────────────────────
 
 async function apiLogin(username: string, password: string): Promise<AuthState> {
-  const res = await fetch(`${SERVER_URL}/api/auth/login`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username, password }),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data?.error ?? `HTTP ${res.status}`);
-  return {
-    token: data.tokens.accessToken,
-    userId: data.user.id,
-    username: data.user.username,
-    role: data.user.role,
-  };
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 12000); // 12s timeout
+  try {
+    const res = await fetch(`${SERVER_URL}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password }),
+      signal: ctrl.signal,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data?.error ?? `HTTP ${res.status}`);
+    return {
+      token: data.tokens.accessToken,
+      userId: data.user.id,
+      username: data.user.username,
+      role: data.user.role,
+    };
+  } catch (err: any) {
+    if (err?.name === 'AbortError') throw new Error('Server timeout — check connection');
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function fetchUrls(token: string): Promise<{ url: string; type?: string }[]> {
@@ -378,6 +388,7 @@ $('form-login').addEventListener('submit', async (e) => {
   } catch (err: any) {
     errEl.textContent = err.message ?? 'Login failed';
     errEl.classList.remove('hidden');
+  } finally {
     btn.disabled = false;
     btn.textContent = 'Login';
   }
