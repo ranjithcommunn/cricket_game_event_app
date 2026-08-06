@@ -161,6 +161,24 @@ body {
   letter-spacing: 1.5px;
 }
 
+/* ── Site search ───────────────────────────────────────────── */
+
+.site-search-input {
+  width: 100%;
+  box-sizing: border-box;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text1);
+  font-size: 12px;
+  padding: 7px 10px;
+  margin-bottom: 8px;
+  outline: none;
+  transition: border-color 0.15s;
+}
+.site-search-input::placeholder { color: var(--text3); }
+.site-search-input:focus { border-color: var(--gold-dim); }
+
 /* ── Site list ─────────────────────────────────────────────── */
 
 #site-list {

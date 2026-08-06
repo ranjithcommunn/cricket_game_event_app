@@ -113,11 +113,17 @@ async function renderSiteList() {
     urls = configs.map(c => ({ url: c.url, type: c.urlType }));
   }
 
+  // Match by hostname so http/https differences and trailing slashes don't
+  // drop a previously-active site (which would silently reset active → false).
+  function sameHost(a: string, b: string): boolean {
+    try { return new URL(a).hostname === new URL(b).hostname; } catch { return a === b; }
+  }
+
   const merged: SiteConfig[] = urls.map(({ url, type }) => {
-    const existing = configs.find(c => c.url === url);
+    const existing = configs.find(c => c.url === url || sameHost(c.url, url));
     const urlType = resolveSkyPanelType(url, existing?.urlType ?? type);
     return existing
-      ? { ...existing, urlType }
+      ? { ...existing, url, urlType }   // update stored URL to match backend's canonical form
       : { url, urlType, stake: settings.defaultStake, active: false };
   });
 
@@ -227,6 +233,17 @@ async function renderSiteList() {
       chrome.tabs.create({ url: el.dataset.url! });
     });
   });
+
+  // ── Search filter ─────────────────────────────────────────────────────────
+  const searchInp = $('site-search') as HTMLInputElement;
+  searchInp.value = '';
+  searchInp.oninput = () => {
+    const q = searchInp.value.toLowerCase().trim();
+    list.querySelectorAll<HTMLElement>('.site-row').forEach((row, i) => {
+      const hostname = (merged[i] ? new URL(merged[i].url).hostname : '').toLowerCase();
+      row.style.display = !q || hostname.includes(q) ? '' : 'none';
+    });
+  };
 }
 
 // ── Status dot ────────────────────────────────────────────────────────────────
