@@ -33,9 +33,12 @@ function connectSocket(auth: AuthState) {
 
   socket = io(SERVER_URL, {
     auth: { token: auth.token },
-    transports: ["websocket", "polling"],
+    transports: ["polling", "websocket"],
     reconnection: true,
-    reconnectionDelay: 3000,
+    reconnectionDelay: 2000,
+    reconnectionDelayMax: 5000,
+    reconnectionAttempts: Infinity,
+    timeout: 10000,
   });
 
   socket.on("connect", () => {
@@ -1543,7 +1546,7 @@ async function broadcastLog(
 
 // ── Keep service worker alive via alarms ──────────────────────────────────────
 
-chrome.alarms.create("keepAlive", { periodInMinutes: 0.5 });
+chrome.alarms.create("keepAlive", { periodInMinutes: 0.4 });
 chrome.alarms.onAlarm.addListener(async (alarm) => {
   if (alarm.name !== "keepAlive") return;
   const { auth } = (await chrome.storage.local.get("auth")) as {

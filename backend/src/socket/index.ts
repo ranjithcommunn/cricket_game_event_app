@@ -11,6 +11,8 @@ export const createSocketServer = (httpServer: HttpServer): AppSocketServer => {
   const io: AppSocketServer = new SocketIOServer(httpServer, {
     cors: { origin: env.CORS_ORIGIN, methods: ['GET', 'POST'], credentials: true },
     transports: ['websocket', 'polling'],
+    pingInterval: 15000,
+    pingTimeout: 10000,
   });
 
   // Authenticate at handshake time — connection is refused before any
