@@ -154,6 +154,11 @@ async function renderSiteList() {
 
   await saveSiteConfigs(merged);
 
+  // Re-inject watcher for all active sites so bet slips fill stake without needing a page reload
+  merged.filter(s => s.active).forEach(s => {
+    chrome.runtime.sendMessage({ type: 'INJECT_WATCHER', siteUrl: s.url, stake: s.stake }).catch(() => {});
+  });
+
   // Sync current active state to backend on every popup open
   const activeUrls = merged.filter(s => s.active).map(s => s.url);
   const authForSync = await getAuth();
@@ -402,7 +407,7 @@ $('form-login').addEventListener('submit', async (e) => {
 
   try {
     const auth = await apiLogin(username, password);
-    await chrome.storage.local.set({ auth });
+    await chrome.storage.local.set({ auth, savedCredentials: { username, password } });
     chrome.runtime.sendMessage({ type: 'CONNECT', auth }).catch(() => {});
     await init();
     await popupLog(`Logged in as ${auth.name || auth.username}`, 'ok');
@@ -431,6 +436,11 @@ async function init() {
   const auth = await getAuth();
 
   if (!auth) {
+    const { savedCredentials } = await chrome.storage.local.get('savedCredentials') as { savedCredentials?: { username: string; password: string } };
+    if (savedCredentials) {
+      ($('inp-username') as HTMLInputElement).value = savedCredentials.username;
+      ($('inp-password') as HTMLInputElement).value = savedCredentials.password;
+    }
     showView('login');
     return;
   }

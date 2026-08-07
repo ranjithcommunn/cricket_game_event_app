@@ -1683,4 +1683,15 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     currentAuth = auth;
     connectSocket(auth);
   }
+
+  // Re-inject fill watcher into all already-open tabs for active sites.
+  // This restores the __cricketExtWatcherInterval lost when the service worker
+  // was killed by Chrome (MV3 lifecycle) — otherwise users need a page reload
+  // before the stake auto-fills when they open a bet slip.
+  const tabs = await chrome.tabs.query({});
+  for (const tab of tabs) {
+    if (tab.id && tab.url && tab.status === "complete") {
+      await startWatcherOnTab(tab.id, tab.url).catch(() => {});
+    }
+  }
 })();
