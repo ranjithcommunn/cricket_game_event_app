@@ -65,6 +65,7 @@ async function apiLogin(username: string, password: string): Promise<AuthState> 
     if (!res.ok) throw new Error(data?.error ?? `HTTP ${res.status}`);
     return {
       token: data.tokens.accessToken,
+      refreshToken: data.tokens.refreshToken,
       userId: data.user.id,
       username: data.user.username,
       name: data.user.name || data.user.username,

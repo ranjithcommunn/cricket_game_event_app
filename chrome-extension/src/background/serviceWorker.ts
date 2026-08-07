@@ -57,6 +57,28 @@ function connectSocket(auth: AuthState) {
     await handleSignal(data.signal);
   });
 
+  socket.on("connect_error", async (err) => {
+    const isAuthErr = /auth|token|jwt|unauthorized/i.test(err.message);
+    if (!isAuthErr || !auth.refreshToken) return;
+    try {
+      const res = await fetch(`${API_URL}/auth/refresh`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken: auth.refreshToken }),
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      const newAuth: AuthState = {
+        ...auth,
+        token: data.tokens.accessToken,
+        refreshToken: data.tokens.refreshToken,
+      };
+      await chrome.storage.local.set({ auth: newAuth });
+      disconnectSocket();
+      connectSocket(newAuth);
+    } catch { /* network error — keepAlive will retry */ }
+  });
+
   socket.on("force_logout", () => {
     logout();
   });

@@ -1,7 +1,9 @@
 export interface AuthState {
   token: string;
+  refreshToken: string;
   userId: string;
   username: string;
+  name: string;
   role: string;
 }
 
