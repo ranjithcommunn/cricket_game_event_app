@@ -134,6 +134,9 @@ async function handleSignal(direction: "up" | "down") {
 
     if (!matchingSite) continue;
 
+    // Skip login/auth pages — stake fill would land in password fields
+    if (/\/(login|signin|sign-in|auth|register|signup|sign-up)(\?|#|\/|$)/i.test(tab.url!)) continue;
+
     const hostname = (() => {
       try {
         return new URL(matchingSite.url).hostname;

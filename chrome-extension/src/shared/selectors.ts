@@ -26,7 +26,7 @@ export const AMOUNT_SELECTORS = [
   'td.col-stake input',
   'input[id^="bet-stake-"]',
   'input[id^="betAmount"]',
-  'input.MuiInputBase-inputAdornedEnd:not(.MuiInputBase-inputAdornedStart)',
+  'input.MuiInputBase-inputAdornedEnd:not(.MuiInputBase-inputAdornedStart):not([name="password"]):not([id*="password"]):not([autocomplete="current-password"]):not([autocomplete="new-password"])',
   'input#outlined-adornment-weight[placeholder="0"]',
   'input#outlined-adornment-weight',
   '.BetPlacing__stake input.native-input',
