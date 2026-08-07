@@ -34,18 +34,16 @@ export const login = async (username: string, password: string) => {
     throw new AppError('Invalid credentials', 401);
   }
 
-  // Snapshot socket IDs before invalidating the old session.
-  const socketIdsToKick = getSocketIds(user._id.toString());
+  // Single-device enforcement only for ADMIN — regular users can have both
+  // mobile and Chrome extension connected simultaneously without kicking each
+  // other (which caused a rapid connect/disconnect loop for USER accounts).
+  const socketIdsToKick = user.role === 'ADMIN' ? getSocketIds(user._id.toString()) : [];
 
   // Invalidate old refresh token so the kicked device can't silently re-auth.
   await UserModel.findByIdAndUpdate(user._id, { refreshTokenHash: null });
 
   const tokens = await issueTokenPair(user._id.toString(), user.role);
 
-  // Emit force_logout AFTER the new tokens are issued so the login HTTP
-  // response always reaches the client before the socket kick arrives.
-  // This prevents a race where force_logout clears state on the same device
-  // that just successfully logged in.
   if (socketIdsToKick.length > 0) {
     setTimeout(() => {
       try {
