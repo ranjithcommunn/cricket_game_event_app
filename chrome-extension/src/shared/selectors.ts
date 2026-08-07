@@ -129,13 +129,11 @@ export const DISMISS_SELECTORS = [
   // MUI Dialog — generic aria-label
   '.MuiDialog-root button[aria-label="close"]',
   '.MuiDialog-root button[aria-label="Close"]',
-  // MUI rules-dialog / stl-dialog (khelking, mydada copies etc.)
-  '.rules-dialog button[aria-label="close"]',
-  '.rules-dialog button[aria-label="Close"]',
-  '.rules-dialog .MuiIconButton-root',
-  '.stl-dialog .MuiIconButton-root',
-  '.MuiDialogTitle-root .MuiIconButton-root',
-  '.MuiDialogTitle-root button',
+  // MUI rules-dialog — mydada copy sites (khelking, mahiplay, vipking, etc.)
+  // Close button DOM: <button class="MuiIconButton-root close-btn">
+  'button.close-btn',
+  '.stl-dialog-title button',
+  '.title-close-icon button',
 ];
 
 export interface SelectorProfile {
