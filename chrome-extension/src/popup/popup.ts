@@ -426,7 +426,7 @@ $('btn-logout').addEventListener('click', async () => {
   await popupLog('Logged out', 'info');
   await chrome.storage.local.remove(['auth', 'logs']);
   chrome.runtime.sendMessage({ type: 'LOGOUT' });
-  showView('login');
+  await init();
 });
 
 // ── Init ──────────────────────────────────────────────────────────────────────
