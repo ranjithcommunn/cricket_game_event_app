@@ -500,7 +500,7 @@ async function trustedClickOnTab(
     })
     .catch(() => {});
 
-  // Step 2: get button center coordinates
+  // Step 2: get button center coordinates — also verify nothing is covering it
   const posResult = await chrome.scripting
     .executeScript({
       target: { tabId },
@@ -515,13 +515,16 @@ async function trustedClickOnTab(
         for (const sel of btnSels) {
           const ms = document.querySelectorAll(sel);
           for (let i = 0; i < ms.length; i++) {
-            if (isVisible(ms[i])) {
-              const r = ms[i].getBoundingClientRect();
-              return {
-                x: Math.round(r.left + r.width / 2),
-                y: Math.round(r.top + r.height / 2),
-              };
-            }
+            if (!isVisible(ms[i])) continue;
+            const r = ms[i].getBoundingClientRect();
+            const x = Math.round(r.left + r.width / 2);
+            const y = Math.round(r.top + r.height / 2);
+            // Check nothing is covering the button at click coordinates.
+            // If a modal/overlay is on top, elementFromPoint returns the overlay
+            // element — returning null here lets the retry loop wait for it to close.
+            const top = document.elementFromPoint(x, y);
+            if (top && !ms[i].contains(top) && top !== ms[i]) return null;
+            return { x, y };
           }
         }
         return null;
