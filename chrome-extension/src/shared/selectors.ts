@@ -109,6 +109,31 @@ export const DOWN_BUTTON_SELECTORS = [
 export const CONFIRM_SELECTORS = ['a[ng-click="modalOptions.ok()"]'];
 export const DISPLAY_SELECTORS = ['.betslip_stake'];
 
+// Blocking modal/popup close buttons — auto-dismissed before bet placement.
+// These are overlays that appear on top of the bet slip (Rules, T&C, info dialogs).
+// Must NOT match the bet slip panel itself or game UI close buttons.
+export const DISMISS_SELECTORS = [
+  // Angular ng-bootstrap modal (ngb-modal) — allPanel sites: onex777, guru365, mahiplay, etc.
+  'ngb-modal-window button.close',
+  'ngb-modal-window button.btn-close',
+  'ngb-modal-window [aria-label="Close"]',
+  'ngb-modal-window [aria-label="close"]',
+  // Bootstrap modal (visible/open state)
+  '.modal.show .modal-header .close',
+  '.modal.show .modal-header .btn-close',
+  '.modal.show button[data-dismiss="modal"]',
+  '.modal.show button[data-bs-dismiss="modal"]',
+  // Angular CDK / Material overlay dialogs
+  'mat-dialog-container button[mat-dialog-close]',
+  'mat-dialog-container button[aria-label="Close"]',
+  // MUI Dialog (some sites)
+  '.MuiDialog-root button[aria-label="close"]',
+  '.MuiDialog-root button[aria-label="Close"]',
+  // Generic overlay close — only inside known overlay containers
+  '.modal-backdrop + * .close',
+  '.overlay-panel .close',
+];
+
 export interface SelectorProfile {
   amountSelectors: string[];
   upButtonSelectors: string[];

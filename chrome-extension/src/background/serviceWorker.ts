@@ -2,6 +2,7 @@ import { io, Socket } from "socket.io-client";
 import { AuthState, SiteConfig } from "../shared/types";
 import {
   DISPLAY_SELECTORS,
+  DISMISS_SELECTORS,
   profileForType,
   DEFAULT_SETTINGS,
   buildSiteMarketUrl,
@@ -385,6 +386,52 @@ function runFillOnce(
   }, 1000);
 }
 
+// ── Automation: auto-dismiss blocking modals (injected into MAIN world) ──────
+// Watches for Rules/T&C/info overlays that appear on top of the bet slip and
+// closes them automatically. Safe: targets only known modal containers, never
+// the bet slip panel itself.
+
+function runDismissWatcher(dismissSelectors: string[]) {
+  const w = window as any;
+
+  if (w.__cricketDismissObserver) {
+    try { w.__cricketDismissObserver.disconnect(); } catch {}
+  }
+
+  function isVisible(el: Element): boolean {
+    const r = el.getBoundingClientRect();
+    if (r.width === 0 && r.height === 0) return false;
+    const s = window.getComputedStyle(el);
+    return s.display !== "none" && s.visibility !== "hidden" && s.opacity !== "0";
+  }
+
+  function tryDismiss() {
+    for (const sel of dismissSelectors) {
+      try {
+        const els = document.querySelectorAll(sel);
+        for (let i = 0; i < els.length; i++) {
+          if (isVisible(els[i])) {
+            (els[i] as HTMLElement).click();
+            return;
+          }
+        }
+      } catch {}
+    }
+  }
+
+  tryDismiss();
+
+  // Only fires when nodes are added (not attribute/text changes) — low overhead
+  // even on live-odds pages that update frequently.
+  const observer = new MutationObserver((mutations) => {
+    for (const m of mutations) {
+      if (m.addedNodes.length) { tryDismiss(); break; }
+    }
+  });
+  observer.observe(document.body, { childList: true, subtree: true });
+  w.__cricketDismissObserver = observer;
+}
+
 // ── Automation: trusted click via chrome.debugger ────────────────────────────
 // Uses CDP Input.dispatchMouseEvent so event.isTrusted === true in the page,
 // bypassing anti-bot guards on cric777.co, nitinn247.com, allpanelexch9.co etc.
@@ -397,6 +444,16 @@ async function trustedClickOnTab(
   amountSelectors: string[],
   stake: number,
 ): Promise<boolean> {
+  // Step 0: dismiss any blocking modal (Rules/T&C popups) before attempting click
+  await chrome.scripting
+    .executeScript({
+      target: { tabId },
+      world: "MAIN",
+      func: runDismissWatcher,
+      args: [DISMISS_SELECTORS],
+    })
+    .catch(() => {});
+
   // Step 1: ensure stake + force-enable button via executeScript
   await chrome.scripting
     .executeScript({
@@ -593,6 +650,15 @@ async function startWatcherOnTab(tabId: number, tabUrl: string) {
         profile.amountSelectors,
         profile.displaySelectors,
       ],
+    })
+    .catch(() => {});
+
+  await chrome.scripting
+    .executeScript({
+      target: { tabId },
+      world: "MAIN",
+      func: runDismissWatcher,
+      args: [DISMISS_SELECTORS],
     })
     .catch(() => {});
 }
