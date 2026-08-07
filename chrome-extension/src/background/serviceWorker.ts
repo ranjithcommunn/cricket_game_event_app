@@ -406,6 +406,7 @@ function runDismissWatcher(dismissSelectors: string[]) {
   }
 
   function tryDismiss() {
+    // Pass 1: known selectors
     for (const sel of dismissSelectors) {
       try {
         const els = document.querySelectorAll(sel);
@@ -417,15 +418,43 @@ function runDismissWatcher(dismissSelectors: string[]) {
         }
       } catch {}
     }
+
+    // Pass 2: smart fallback — scan any visible dialog/modal overlay for a
+    // close button positioned at the top-right corner or containing × text.
+    const overlays = document.querySelectorAll(
+      'ngb-modal-window, .MuiDialog-root, [role="dialog"], .modal.show'
+    );
+    for (let i = 0; i < overlays.length; i++) {
+      const overlay = overlays[i] as HTMLElement;
+      if (!isVisible(overlay)) continue;
+      const oRect = overlay.getBoundingClientRect();
+      const buttons = overlay.querySelectorAll("button");
+      for (let j = 0; j < buttons.length; j++) {
+        const btn = buttons[j] as HTMLElement;
+        if (!isVisible(btn)) continue;
+        const txt = (btn.textContent ?? "").trim();
+        const label = (btn.getAttribute("aria-label") ?? "").toLowerCase();
+        const isCloseText = /^[×✕xX]$/.test(txt) || label.includes("close");
+        const bRect = btn.getBoundingClientRect();
+        // Top-right corner heuristic: within 80px of right edge and 80px from top
+        const isTopRight =
+          bRect.right >= oRect.right - 80 && bRect.top <= oRect.top + 80;
+        if (isCloseText || isTopRight) {
+          btn.click();
+          return;
+        }
+      }
+    }
   }
 
-  tryDismiss();
+  // Small delay so MUI Dialog entrance animation finishes before we look for the button
+  const debouncedDismiss = () => setTimeout(tryDismiss, 120);
 
-  // Only fires when nodes are added (not attribute/text changes) — low overhead
-  // even on live-odds pages that update frequently.
+  debouncedDismiss();
+
   const observer = new MutationObserver((mutations) => {
     for (const m of mutations) {
-      if (m.addedNodes.length) { tryDismiss(); break; }
+      if (m.addedNodes.length) { debouncedDismiss(); break; }
     }
   });
   observer.observe(document.body, { childList: true, subtree: true });

@@ -126,12 +126,16 @@ export const DISMISS_SELECTORS = [
   // Angular CDK / Material overlay dialogs
   'mat-dialog-container button[mat-dialog-close]',
   'mat-dialog-container button[aria-label="Close"]',
-  // MUI Dialog (some sites)
+  // MUI Dialog — generic aria-label
   '.MuiDialog-root button[aria-label="close"]',
   '.MuiDialog-root button[aria-label="Close"]',
-  // Generic overlay close — only inside known overlay containers
-  '.modal-backdrop + * .close',
-  '.overlay-panel .close',
+  // MUI rules-dialog / stl-dialog (khelking, mydada copies etc.)
+  '.rules-dialog button[aria-label="close"]',
+  '.rules-dialog button[aria-label="Close"]',
+  '.rules-dialog .MuiIconButton-root',
+  '.stl-dialog .MuiIconButton-root',
+  '.MuiDialogTitle-root .MuiIconButton-root',
+  '.MuiDialogTitle-root button',
 ];
 
 export interface SelectorProfile {
