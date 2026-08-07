@@ -79,13 +79,21 @@ async function apiLogin(username: string, password: string): Promise<AuthState> 
   }
 }
 
-async function fetchUrls(token: string): Promise<{ url: string; type?: string }[]> {
+async function fetchUrls(token: string): Promise<{ _id?: string; url: string; type?: string; stake?: number; copyEnabled?: boolean }[]> {
   const res = await fetch(`${SERVER_URL}/api/urls`, {
     headers: { Authorization: `Bearer ${token}` },
   });
   if (!res.ok) throw new Error('Failed to fetch URLs');
   const data = await res.json();
   return data.urls ?? data;
+}
+
+async function saveUrlPrefs(token: string, id: string, prefs: { stake?: number; copyEnabled?: boolean }) {
+  fetch(`${SERVER_URL}/api/urls/${id}/prefs`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify(prefs),
+  }).catch(() => {});
 }
 
 // ── Render site list ──────────────────────────────────────────────────────────
@@ -106,9 +114,10 @@ async function renderSiteList() {
   const auth = await getAuth();
   if (!auth) return;
 
-  let urls: { url: string; type?: string }[] = [];
+  let urls: { _id?: string; url: string; type?: string; stake?: number; copyEnabled?: boolean }[] = [];
   let configs: SiteConfig[] = [];
   let settings: UserSettings;
+  const urlIdMap: Record<string, string> = {};
   try {
     [urls, configs, settings] = await Promise.all([
       fetchUrls(auth.token),
@@ -131,12 +140,16 @@ async function renderSiteList() {
     try { return new URL(a).hostname === new URL(b).hostname; } catch { return a === b; }
   }
 
-  const merged: SiteConfig[] = urls.map(({ url, type }) => {
+  const merged: SiteConfig[] = urls.map(({ _id, url, type, stake: bStake, copyEnabled: bCopy }) => {
+    if (_id) urlIdMap[url] = _id;
     const existing = configs.find(c => c.url === url || sameHost(c.url, url));
     const urlType = resolveSkyPanelType(url, existing?.urlType ?? type);
+    // Backend stake/copyEnabled take priority so they sync across browsers
+    const stake = bStake !== undefined && bStake > 0 ? bStake : (existing?.stake ?? settings.defaultStake);
+    const copyEnabled = bCopy !== undefined ? bCopy : (existing?.copyEnabled ?? false);
     return existing
-      ? { ...existing, url, urlType }   // update stored URL to match backend's canonical form
-      : { url, urlType, stake: settings.defaultStake, active: false };
+      ? { ...existing, url, urlType, stake, copyEnabled }
+      : { url, urlType, stake, copyEnabled, active: false };
   });
 
   await saveSiteConfigs(merged);
@@ -219,6 +232,9 @@ async function renderSiteList() {
       await saveSiteConfigs(merged);
       const host = (() => { try { return new URL(merged[idx].url).hostname; } catch { return merged[idx].url; } })();
       await popupLog(`Stake updated: ${host} → ₹${merged[idx].stake}`, 'info');
+      const auth = await getAuth();
+      const id = urlIdMap[merged[idx].url];
+      if (auth && id) saveUrlPrefs(auth.token, id, { stake: merged[idx].stake });
       if (merged[idx].active) {
         chrome.runtime.sendMessage({
           type: 'INJECT_WATCHER',
@@ -237,6 +253,9 @@ async function renderSiteList() {
       await saveSiteConfigs(merged);
       const host = (() => { try { return new URL(merged[idx].url).hostname; } catch { return merged[idx].url; } })();
       await popupLog(`Copy-bet ${merged[idx].copyEnabled ? 'enabled' : 'disabled'}: ${host}`, 'info');
+      const auth = await getAuth();
+      const id = urlIdMap[merged[idx].url];
+      if (auth && id) saveUrlPrefs(auth.token, id, { copyEnabled: merged[idx].copyEnabled });
     });
   });
 

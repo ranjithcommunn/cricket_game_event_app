@@ -65,6 +65,20 @@ export const updateUrl = async (userId: string, id: string, input: CreateUrlInpu
   return updated;
 };
 
+export const updateUrlPrefs = async (
+  userId: string,
+  id: string,
+  prefs: { stake?: number; copyEnabled?: boolean }
+) => {
+  const updated = await SavedUrlModel.findOneAndUpdate(
+    { _id: id, userId },
+    { $set: prefs },
+    { new: true }
+  );
+  if (!updated) throw new AppError('URL not found', 404);
+  return updated;
+};
+
 export const deleteUrl = async (userId: string, id: string): Promise<void> => {
   const deleted = await SavedUrlModel.findOneAndDelete({ _id: id, userId });
   if (!deleted) {

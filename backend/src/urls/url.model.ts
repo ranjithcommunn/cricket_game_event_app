@@ -5,6 +5,8 @@ export interface ISavedUrl extends Document {
   userId: Types.ObjectId;
   type: TypeKey;
   url: string;
+  stake: number;
+  copyEnabled: boolean;
   createdAt: Date;
 }
 
@@ -12,6 +14,8 @@ const savedUrlSchema = new Schema<ISavedUrl>({
   userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
   type: { type: String, enum: TYPE_KEYS, required: true },
   url: { type: String, required: true },
+  stake: { type: Number, default: 0 },
+  copyEnabled: { type: Boolean, default: false },
   createdAt: { type: Date, default: Date.now },
 });
 

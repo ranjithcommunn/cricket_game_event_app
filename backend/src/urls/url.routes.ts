@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { requireAuth } from '../middleware/auth';
-import { createUrlHandler, deleteUrlHandler, listUrlsHandler, updateUrlHandler } from './url.controller';
+import { createUrlHandler, deleteUrlHandler, listUrlsHandler, patchUrlPrefsHandler, updateUrlHandler } from './url.controller';
 
 export const urlRouter = Router();
 
@@ -80,4 +80,5 @@ urlRouter.post('/urls', requireAuth, createUrlHandler);
  *         description: Not found
  */
 urlRouter.put('/urls/:id', requireAuth, updateUrlHandler);
+urlRouter.patch('/urls/:id/prefs', requireAuth, patchUrlPrefsHandler);
 urlRouter.delete('/urls/:id', requireAuth, deleteUrlHandler);
