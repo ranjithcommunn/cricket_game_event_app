@@ -33,7 +33,7 @@ function connectSocket(auth: AuthState) {
 
   socket = io(SERVER_URL, {
     auth: { token: auth.token },
-    transports: ["polling", "websocket"],
+    transports: ["websocket", "polling"],
     reconnection: true,
     reconnectionDelay: 2000,
     reconnectionDelayMax: 5000,

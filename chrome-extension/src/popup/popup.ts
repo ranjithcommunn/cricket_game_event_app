@@ -67,6 +67,7 @@ async function apiLogin(username: string, password: string): Promise<AuthState> 
       token: data.tokens.accessToken,
       userId: data.user.id,
       username: data.user.username,
+      name: data.user.name || data.user.username,
       role: data.user.role,
     };
   } catch (err: any) {
@@ -384,7 +385,7 @@ $('form-login').addEventListener('submit', async (e) => {
     await chrome.storage.local.set({ auth });
     chrome.runtime.sendMessage({ type: 'CONNECT', auth }).catch(() => {});
     await init();
-    await popupLog(`Logged in as ${auth.username}`, 'ok');
+    await popupLog(`Logged in as ${auth.name || auth.username}`, 'ok');
   } catch (err: any) {
     errEl.textContent = err.message ?? 'Login failed';
     errEl.classList.remove('hidden');
@@ -414,7 +415,7 @@ async function init() {
     return;
   }
 
-  $('lbl-username').textContent = auth.username;
+  $('lbl-username').textContent = auth.name || auth.username;
   showView('main');
   showTab('sites');
   await Promise.all([renderSiteList(), pollStatus(), loadPersistedLogs()]);
