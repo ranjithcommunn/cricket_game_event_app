@@ -3,6 +3,7 @@ import {
   clearActivityLogs,
   clearSignalLogs,
   createUser,
+  forceLogoutUser,
   getRecentLogs,
   listUsersWithStatus,
   setUserPassword,
@@ -78,6 +79,16 @@ export const clearSignalLogsHandler = async (_req: Request, res: Response, next:
   try {
     await clearSignalLogs();
     res.json({ success: true, message: 'Signal logs cleared' });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const forceLogoutUserHandler = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { id } = userIdParamSchema.parse(req.params);
+    await forceLogoutUser(id);
+    res.json({ success: true, message: 'User logged out from all devices' });
   } catch (err) {
     next(err);
   }

@@ -2,7 +2,8 @@ import bcrypt from 'bcryptjs';
 import { UserModel } from '../users/user.model';
 import { ActivityLogModel } from '../logs/activityLog.model';
 import { SignalLogModel } from '../signals/signal.model';
-import { isOnline } from '../socket/onlineUsers';
+import { isOnline, getSocketIds } from '../socket/onlineUsers';
+import { getIO } from '../socket/ioInstance';
 import { AppError } from '../utils/AppError';
 import { CreateUserInput, SetUserPasswordInput, SetUserStatusInput } from './admin.validation';
 
@@ -133,6 +134,24 @@ export const getRecentLogs = async (): Promise<UnifiedLogEntry[]> => {
   return [...fromActivity, ...fromSignals]
     .sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime())
     .slice(0, LOG_LIMIT);
+};
+
+export const forceLogoutUser = async (userId: string): Promise<void> => {
+  const user = await UserModel.findById(userId);
+  if (!user) throw new AppError('User not found', 404);
+  if (user.role === 'SUPER_ADMIN') throw new AppError('Cannot force-logout a Super Admin', 403);
+
+  // Invalidate refresh token so they cannot silently re-auth
+  await UserModel.findByIdAndUpdate(userId, { refreshTokenHash: null });
+
+  // Kick all active sockets immediately
+  const socketIds = getSocketIds(userId);
+  if (socketIds.length > 0) {
+    const io = getIO();
+    for (const socketId of socketIds) {
+      io.to(socketId).emit('force_logout');
+    }
+  }
 };
 
 export const clearActivityLogs = async (): Promise<void> => {

@@ -4,6 +4,7 @@ import {
   clearActivityLogsHandler,
   clearSignalLogsHandler,
   createUserHandler,
+  forceLogoutUserHandler,
   getLogsHandler,
   listUsersHandler,
   setUserPasswordHandler,
@@ -160,3 +161,5 @@ adminRouter.delete('/admin/logs/activity', requireAuth, requireRole('SUPER_ADMIN
  *         description: Super admin role required
  */
 adminRouter.delete('/admin/logs/signals', requireAuth, requireRole('SUPER_ADMIN'), clearSignalLogsHandler);
+
+adminRouter.post('/admin/users/:id/force-logout', requireAuth, requireRole('SUPER_ADMIN'), forceLogoutUserHandler);
