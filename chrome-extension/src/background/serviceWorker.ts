@@ -184,9 +184,11 @@ async function handleSignal(direction: "up" | "down") {
         broadcastLog(`Fill error on ${hostname}: ${e?.message ?? e}`, "error");
       });
 
-    // Step 2.5: if no stake input is visible the bet slip is closed —
-    // click the first visible BACK (up) or LAY (down) odds cell to open it,
-    // then wait for the panel animation and re-fill stake.
+    // Step 2.5: if no stake input is visible the bet slip is not open — skip
+    // this site entirely. Auto-clicking the odds cell to force-open the slip
+    // caused content.ts to detect the click as ODDS_CLICKED, which triggered
+    // a second concurrent Place Bet loop and placed unwanted bets on sites
+    // the user had not manually opened a slip on.
     const visResult = await chrome.scripting.executeScript({
       target: { tabId: tab.id },
       world: "MAIN",
@@ -210,62 +212,8 @@ async function handleSignal(direction: "up" | "down") {
 
     const slipOpen = (visResult as any)?.[0]?.result as boolean | null;
     if (slipOpen === false) {
-      broadcastLog(`Bet slip not open on ${hostname} — auto-clicking odds`, "info");
-      await chrome.scripting.executeScript({
-        target: { tabId: tab.id },
-        world: "MAIN",
-        func: (dir: string) => {
-          function isVis(el: Element) {
-            const r = el.getBoundingClientRect();
-            if (r.width === 0 || r.height === 0) return false;
-            const s = window.getComputedStyle(el);
-            return s.display !== "none" && s.visibility !== "hidden";
-          }
-          function hasNum(el: Element): boolean {
-            const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null);
-            let nd: Node | null;
-            while ((nd = walker.nextNode())) {
-              const p = nd.parentElement;
-              const pc = (p?.getAttribute("class") || "").toLowerCase();
-              if (pc.includes("volume") || pc.includes("stake") || p?.tagName === "SMALL") continue;
-              const t = (nd.textContent ?? "").trim();
-              if (/^\d{1,4}$/.test(t) && parseInt(t, 10) >= 1) return true;
-              if (/^\d{1,4}\.\d+$/.test(t) && parseFloat(t) >= 1.01) return true;
-            }
-            return false;
-          }
-          const keys = dir === "up" ? ["back", "yes"] : ["lay", "no"];
-          const all = document.querySelectorAll("[class]");
-          for (let i = 0; i < all.length; i++) {
-            const el = all[i] as HTMLElement;
-            if (!isVis(el)) continue;
-            const cls = (el.getAttribute("class") || "").toLowerCase();
-            // Use \b word-boundary so "odds-yes-cell" and "back1" both match
-            const ok = keys.some((k) => new RegExp(`\\b${k}\\b`).test(cls));
-            if (!ok || /header/.test(cls) || cls.includes("disabled")) continue;
-            if (!hasNum(el)) continue;
-            const w = window as any;
-            const tas = w.getAllAngularTestabilities?.();
-            if (tas?.length && tas[0]._ngZone?.run) {
-              tas[0]._ngZone.run(() => el.click());
-            } else if (w.jQuery) {
-              w.jQuery(el).trigger("click");
-            } else {
-              el.click();
-            }
-            return;
-          }
-        },
-        args: [direction],
-      }).catch(() => {});
-      // Wait for bet slip panel to animate in, then re-fill stake
-      await new Promise<void>((r) => setTimeout(r, 1500));
-      await chrome.scripting.executeScript({
-        target: { tabId: tab.id },
-        world: "MAIN",
-        func: runFillOnce,
-        args: [matchingSite.stake, profile.amountSelectors, profile.displaySelectors],
-      }).catch(() => {});
+      broadcastLog(`Bet slip not open on ${hostname} — skipping`, "info");
+      return;
     }
 
     // Step 3: trusted click
