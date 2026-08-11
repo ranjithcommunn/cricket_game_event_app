@@ -13,6 +13,8 @@ export const TYPE_KEYS = [
   'lotusDollar',
   'iceExchange',
   'iceExchange2',
+  'betexch',
+  'bsf111',
 ] as const;
 
 export type TypeKey = (typeof TYPE_KEYS)[number];

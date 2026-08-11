@@ -90,7 +90,7 @@ function marketNameFromContainer(container: HTMLElement): string {
     }
     if (skip) continue;
     const t = (node.textContent ?? '').trim();
-    if (/\b[a-zA-Z]{5,}\b/.test(t) && !ACTION_WORD.test(t)) return t;
+    if (/\b[a-zA-Z]{4,}\b/.test(t) && !ACTION_WORD.test(t)) return t;
   }
   return '';
 }
@@ -215,7 +215,7 @@ function divParser(target: HTMLElement): ParseResult | null {
   let container: HTMLElement | null = null;
   let parent: HTMLElement | null = button.parentElement;
   for (let d = 0; d < 8 && parent && parent !== document.body; d++, parent = parent.parentElement) {
-    if (/\b[a-zA-Z]{5,}\b/.test(textOutsideButtons(parent))) { container = parent; break; }
+    if (/\b[a-zA-Z]{4,}\b/.test(textOutsideButtons(parent))) { container = parent; break; }
   }
   if (!container) return null;
 

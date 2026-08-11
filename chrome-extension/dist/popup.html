@@ -19,11 +19,11 @@
         <form id="form-login">
           <div class="input-wrap">
             <span class="input-icon">👤</span>
-            <input id="inp-username" type="text" placeholder="Username" autocomplete="username" />
+            <input id="inp-username" type="text" placeholder="Username" autocomplete="off" />
           </div>
           <div class="input-wrap">
             <span class="input-icon">🔒</span>
-            <input id="inp-password" type="password" placeholder="Password" autocomplete="current-password" />
+            <input id="inp-password" type="password" placeholder="Password" autocomplete="new-password" />
           </div>
           <button type="submit" id="btn-login">Login</button>
           <p id="login-error" class="error hidden"></p>
@@ -52,7 +52,10 @@
         <div id="tab-sites" class="tab-panel">
           <div class="sites-header">
             <span class="section-title" style="margin-bottom:0">Your Sites</span>
-            <span class="col-label">Stake</span>
+            <div class="sites-header-right">
+              <button id="btn-reload-tabs" class="btn-ghost" title="Reload all open site tabs">⟳ Reload All</button>
+              <span class="col-label">Stake</span>
+            </div>
           </div>
           <div class="search-wrap">
             <span class="search-icon">⌕</span>
@@ -126,6 +129,8 @@
               <option value="lotusDollar">lotusDollar</option>
               <option value="iceExchange">iceExchange</option>
               <option value="iceExchange2">iceExchange2</option>
+              <option value="betexch">betexch</option>
+              <option value="bsf111">bsf111</option>
             </select>
           </div>
           <button id="btn-add-url" class="btn-save">ADD URL</button>

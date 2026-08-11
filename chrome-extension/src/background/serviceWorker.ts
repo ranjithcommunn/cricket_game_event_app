@@ -30,7 +30,9 @@ let currentAuth: AuthState | null = null;
 // ── Socket connection ─────────────────────────────────────────────────────────
 
 function connectSocket(auth: AuthState) {
-  if (socket?.connected) return;
+  // socket.active is true when connected OR auto-reconnecting — don't create a
+  // second socket in that case, which would cause every signal to fire twice.
+  if (socket?.active) return;
 
   socket = io(SERVER_URL, {
     auth: { token: auth.token },
@@ -182,6 +184,90 @@ async function handleSignal(direction: "up" | "down") {
         broadcastLog(`Fill error on ${hostname}: ${e?.message ?? e}`, "error");
       });
 
+    // Step 2.5: if no stake input is visible the bet slip is closed —
+    // click the first visible BACK (up) or LAY (down) odds cell to open it,
+    // then wait for the panel animation and re-fill stake.
+    const visResult = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      world: "MAIN",
+      func: (amtSels: string[]) => {
+        function isVis(el: Element) {
+          const r = el.getBoundingClientRect();
+          if (r.width === 0 || r.height === 0) return false;
+          const s = window.getComputedStyle(el);
+          return s.display !== "none" && s.visibility !== "hidden";
+        }
+        for (const sel of amtSels) {
+          try {
+            const els = document.querySelectorAll(sel);
+            for (let i = 0; i < els.length; i++) if (isVis(els[i])) return true;
+          } catch {}
+        }
+        return false;
+      },
+      args: [profile.amountSelectors],
+    }).catch(() => null);
+
+    const slipOpen = (visResult as any)?.[0]?.result as boolean | null;
+    if (slipOpen === false) {
+      broadcastLog(`Bet slip not open on ${hostname} — auto-clicking odds`, "info");
+      await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        world: "MAIN",
+        func: (dir: string) => {
+          function isVis(el: Element) {
+            const r = el.getBoundingClientRect();
+            if (r.width === 0 || r.height === 0) return false;
+            const s = window.getComputedStyle(el);
+            return s.display !== "none" && s.visibility !== "hidden";
+          }
+          function hasNum(el: Element): boolean {
+            const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null);
+            let nd: Node | null;
+            while ((nd = walker.nextNode())) {
+              const p = nd.parentElement;
+              const pc = (p?.getAttribute("class") || "").toLowerCase();
+              if (pc.includes("volume") || pc.includes("stake") || p?.tagName === "SMALL") continue;
+              const t = (nd.textContent ?? "").trim();
+              if (/^\d{1,4}$/.test(t) && parseInt(t, 10) >= 1) return true;
+              if (/^\d{1,4}\.\d+$/.test(t) && parseFloat(t) >= 1.01) return true;
+            }
+            return false;
+          }
+          const keys = dir === "up" ? ["back", "yes"] : ["lay", "no"];
+          const all = document.querySelectorAll("[class]");
+          for (let i = 0; i < all.length; i++) {
+            const el = all[i] as HTMLElement;
+            if (!isVis(el)) continue;
+            const cls = (el.getAttribute("class") || "").toLowerCase();
+            // Use \b word-boundary so "odds-yes-cell" and "back1" both match
+            const ok = keys.some((k) => new RegExp(`\\b${k}\\b`).test(cls));
+            if (!ok || /header/.test(cls) || cls.includes("disabled")) continue;
+            if (!hasNum(el)) continue;
+            const w = window as any;
+            const tas = w.getAllAngularTestabilities?.();
+            if (tas?.length && tas[0]._ngZone?.run) {
+              tas[0]._ngZone.run(() => el.click());
+            } else if (w.jQuery) {
+              w.jQuery(el).trigger("click");
+            } else {
+              el.click();
+            }
+            return;
+          }
+        },
+        args: [direction],
+      }).catch(() => {});
+      // Wait for bet slip panel to animate in, then re-fill stake
+      await new Promise<void>((r) => setTimeout(r, 1500));
+      await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        world: "MAIN",
+        func: runFillOnce,
+        args: [matchingSite.stake, profile.amountSelectors, profile.displaySelectors],
+      }).catch(() => {});
+    }
+
     // Step 3: trusted click
     const buttonSelectors =
       direction === "up"
@@ -231,15 +317,15 @@ async function handleSignal(direction: "up" | "down") {
               .catch(() => {});
           }, 600);
         }
-      } else if (attempt < 8) {
+      } else if (attempt < 15) {
         broadcastLog(
-          `Place Bet not ready on ${hostname}, retrying (${attempt}/8)…`,
+          `Place Bet not ready on ${hostname}, retrying (${attempt}/15)…`,
           "info",
         );
         setTimeout(() => tryPlace(attempt + 1), 800);
       } else {
         broadcastLog(
-          `Place Bet: button not found on ${hostname} after 8 attempts`,
+          `Place Bet: button not found on ${hostname} after 15 attempts`,
           "error",
         );
       }
@@ -314,6 +400,40 @@ function runFillOnce(
   if (!el) return;
 
   const isInput = el.tagName === "INPUT" || el.tagName === "TEXTAREA";
+
+  // For non-input stake displays (e.g. bsf111.com's <p> driven by a button numpad),
+  // simulate numpad clicks instead of writing textContent — React state only updates
+  // from real button clicks, not from direct DOM writes.
+  if (!isInput) {
+    const numPad = document.querySelector(".animate-fade-up .grid.grid-cols-3");
+    if (numPad) {
+      function isDigitStr(s: string) {
+        if (!s || s.length === 0 || s.length > 2) return false;
+        for (let c = 0; c < s.length; c++) {
+          const code = s.charCodeAt(c);
+          if (code < 48 || code > 57) return false;
+        }
+        return true;
+      }
+      const buttons = Array.from(numPad.querySelectorAll("button"));
+      const digitMap: Record<string, HTMLElement> = {};
+      for (const btn of buttons) {
+        const t = (btn.textContent ?? "").replace(/\s/g, "");
+        if (isDigitStr(t)) digitMap[t] = btn as HTMLElement;
+      }
+      // Click "C" to clear, then type each digit
+      const clearBtn = buttons.find(b => (b.textContent ?? "").trim() === "C");
+      if (clearBtn) (clearBtn as HTMLElement).click();
+      const stakeStr = String(Math.round(stake));
+      let allFound = true;
+      for (const ch of stakeStr) { if (!digitMap[ch]) { allFound = false; break; } }
+      if (allFound) {
+        for (const ch of stakeStr) digitMap[ch].click();
+        return;
+      }
+    }
+  }
+
   setFieldValue(el, stake);
   el.dispatchEvent(new Event("input", { bubbles: true }));
   el.dispatchEvent(new Event("change", { bubbles: true }));
@@ -447,8 +567,8 @@ function runDismissWatcher(dismissSelectors: string[]) {
     }
   }
 
-  // Small delay so MUI Dialog entrance animation finishes before we look for the button
-  const debouncedDismiss = () => setTimeout(tryDismiss, 120);
+  // Delay so MUI Dialog entrance animation finishes before we look for the button
+  const debouncedDismiss = () => setTimeout(tryDismiss, 300);
 
   debouncedDismiss();
 

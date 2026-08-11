@@ -224,7 +224,8 @@ export const buildFillAmountScript = (
     // creates multiple #numPad copies; the first one in DOM order is the old
     // hidden/empty bet slip, and we need the currently visible one.
     var backBtn = queryFirstMatch(['#delete', 'a.btn-delete', 'a[id="delete"]']);
-    var numPad  = queryFirstMatch(['#numPad', 'ul.btn-tel', 'ul#numPad']);
+    // .animate-fade-up .grid.grid-cols-3 = bsf111.com's button-based numpad
+    var numPad  = queryFirstMatch(['#numPad', 'ul.btn-tel', 'ul#numPad', '.animate-fade-up .grid.grid-cols-3']);
     diag('numpad: ' + (numPad ? (numPad.id || numPad.className) : 'NOT FOUND') +
          ' | backBtn: ' + (backBtn ? (backBtn.id || backBtn.className) : 'NOT FOUND'));
     if (!numPad) return presetUsed;
@@ -262,6 +263,24 @@ export const buildFillAmountScript = (
       for (var ai = 0; ai < aSrc.length; ai++) {
         var at = (aSrc[ai].textContent || '').replace(/\s/g, '');
         if (isDigitStr(at)) digitMap[at] = aSrc[ai];
+      }
+    }
+    // Fallback: <button> elements (bsf111.com uses buttons, not li/a)
+    if (!Object.keys(digitMap).length) {
+      var btnEls = numPad.querySelectorAll('button');
+      for (var bti = 0; bti < btnEls.length; bti++) {
+        var btt = (btnEls[bti].textContent || '').replace(/\s/g, '');
+        if (isDigitStr(btt)) digitMap[btt] = btnEls[bti];
+      }
+      // bsf111.com: "C" button clears the field (no separate backspace button).
+      // Find it inside numPad and use as the clear target.
+      if (!backBtn) {
+        for (var cbi = 0; cbi < btnEls.length; cbi++) {
+          if ((btnEls[cbi].textContent || '').trim() === 'C') {
+            backBtn = btnEls[cbi];
+            break;
+          }
+        }
       }
     }
     diag('digit keys: [' + Object.keys(digitMap).join(',') + '] | need: ' + targetStr);

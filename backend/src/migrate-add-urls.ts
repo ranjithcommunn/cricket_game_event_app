@@ -37,6 +37,9 @@ const NEW_URLS: { url: string; type: string }[] = [
   { url: 'https://govinda247.pro',           type: 'allPanel' },
   { url: 'https://www.mahakal365.com',       type: 'allPanel' },
   { url: 'https://www.funbuzz9.in',          type: 'allPanel' },
+  { url: 'https://exchbet365.live',          type: 'betexch' },
+  { url: 'https://gamexch.com',              type: 'allPanel' },
+  { url: 'https://bsf111.com',               type: 'bsf111'   },
 ];
 
 const run = async (): Promise<void> => {

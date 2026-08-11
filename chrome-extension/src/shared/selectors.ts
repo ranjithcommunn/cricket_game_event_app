@@ -168,6 +168,27 @@ export const SELECTOR_PROFILES: Record<string, SelectorProfile> = {
     confirmSelectors:   [],
     displaySelectors:   [],
   },
+  // bsf111.com — React/Next.js button-based numpad. Stake is a <p> driven by
+  // React state; runFillOnce detects the .animate-fade-up .grid.grid-cols-3
+  // numpad and simulates C (clear) + digit clicks instead of writing textContent.
+  bsf111: {
+    amountSelectors:    ['.animate-fade-up p.text-center.text-xl', '.animate-fade-up p.text-xl'],
+    upButtonSelectors:  ['.animate-fade-up button.bg-green-500'],
+    downButtonSelectors: ['.animate-fade-up button.bg-green-500'],
+    confirmSelectors:   [],
+    displaySelectors:   [],
+  },
+  // exchbet365.live (BETEXCH) — Bootstrap/jQuery site.
+  // Stake: id="stakeValue"; readonly odds input excluded via :not([readonly]).
+  // Place Bet: #placeBetButton for match, #placeFancyBetButton for fancy
+  // (site shows the correct one based on which market the user tapped).
+  betexch: {
+    amountSelectors:    ['input#stakeValue', 'input.stake-input', '#placeBetSilp input.form-control:not([readonly])'],
+    upButtonSelectors:  ['button#placeBetButton', 'button.placebet', 'button#placeFancyBetButton', 'button.placefancy'],
+    downButtonSelectors: ['button#placeBetButton', 'button.placebet', 'button#placeFancyBetButton', 'button.placefancy'],
+    confirmSelectors:   [],
+    displaySelectors:   [],
+  },
 };
 
 // ── Site URL-building registry ────────────────────────────────────────────────
@@ -205,6 +226,26 @@ export const SITE_URL_REGISTRY: Array<{
     buildUrl: (origin, _h, eventId) => `${origin}/#/fullmarkets/${eventId}`,
   },
   {
+    // exchbet365.live (BETEXCH) — path-based routing: /inplay/{sportId}/{eventId}
+    // sportId extracted from the source path; defaults to 4 (cricket).
+    match: h => h === 'exchbet365.live' || h.endsWith('.exchbet365.live'),
+    buildUrl: (origin, _h, eventId, sourcePath) => {
+      const sportId = sourcePath.match(/\/inplay\/(\d+)\//)?.[1] ?? '4';
+      return `${origin}/inplay/${sportId}/${eventId}`;
+    },
+  },
+  {
+    // gamexch.com — path-based routing: /event/{eventId}/{slug}
+    // slug is optional for navigation so omitted here.
+    match: h => h === 'gamexch.com' || h.endsWith('.gamexch.com'),
+    buildUrl: (origin, _h, eventId) => `${origin}/event/${eventId}`,
+  },
+  {
+    // bsf111.com — query-param routing: /user/match?match_id={eventId}
+    match: h => h === 'bsf111.com' || h.endsWith('.bsf111.com'),
+    buildUrl: (origin, _h, eventId) => `${origin}/user/match?match_id=${eventId}`,
+  },
+  {
     // Default: Angular hash routing — works for allPanel, world777, newWorld,
     // noh555, radheExchange, tenExchange, lotus, iceExchange, etc.
     match: () => true,
@@ -230,7 +271,7 @@ export function buildSiteMarketUrl(
 export const DEFAULT_SETTINGS = {
   defaultStake: 500,
   direction: 'up' as 'up' | 'down',
-  selectorKeys: { allPanel: 'gameball', skyPanel: 'gameball', lordsExchange: 'gameBallLordsExch' },
+  selectorKeys: { allPanel: 'gameball', skyPanel: 'gameball', lordsExchange: 'gameBallLordsExch', betexch: 'betexch', bsf111: 'bsf111' },
 };
 
 export function profileForType(urlType: string, selectorKeys: Record<string, string>): SelectorProfile {

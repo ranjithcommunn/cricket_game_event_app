@@ -274,8 +274,10 @@ export const SELECTOR_PROFILE_REGISTRY: Record<string, SelectorProfile> = {
     // click script removes the disabled attribute + forces .disabled=false, and
     // .click() on an <a> fires regardless of CSS class — the site's handler
     // should still process the bet since the stake span is already populated.
-    // 'input[pbautofocus]' = confirmed real stake selector on baazi567.com AND
-    // cric365day.com (both Angular apps sharing the same white-label platform).
+    // 'input[pbautofocus]' = confirmed real stake selector on baazi567.com,
+    // cric365day.com, AND gamexch.com (Angular apps on the same white-label
+    // platform). gamexch's Place Bet button uses 'btn-bet' class (already
+    // covered by charlie777 entry below).
     // The slip has two number inputs — Rate/Odds (no directive) and Custom/Stake
     // (pbautofocus Angular directive) — the directive attribute is the cleanest
     // unambiguous discriminator. baazi567's Place Bet button uses 'btn-bet'
@@ -461,6 +463,44 @@ export const SELECTOR_PROFILE_REGISTRY: Record<string, SelectorProfile> = {
     amountSelectors: ['input[placeholder="Enter Stake"]'],
     upButtonSelectors: ['button[data-slot="button"][data-variant="default"]'],
     downButtonSelectors: ['button[data-slot="button"][data-variant="default"]'],
+  },
+  // bsf111.com — React/Next.js app with a button-based numpad for stake entry.
+  // No <input> for stake — the <p> element shows the current value (driven by
+  // React state, so textContent writes are ignored). tryNumpadFill handles this:
+  // it finds .animate-fade-up .grid.grid-cols-3 as the numpad container, clicks
+  // "C" to clear, then clicks each digit button to build the stake. Place Bet
+  // element is the green "Done" button (.bg-green-500) inside .animate-fade-up.
+  // URL routing: query-param based (/user/match?match_id={eventId}).
+  bsf111: {
+    amountSelectors: ['.animate-fade-up p.text-center.text-xl', '.animate-fade-up p.text-xl'],
+    upButtonSelectors: ['.animate-fade-up button.bg-green-500'],
+    downButtonSelectors: ['.animate-fade-up button.bg-green-500'],
+  },
+  // exchbet365.live (BETEXCH) — Bootstrap/jQuery site.
+  // Stake: id="stakeValue" + class="stake-input" on the same input; scoped
+  // fallback via the slip wrapper in case another form-control input appears.
+  // Place Bet: separate buttons for match (#placeBetButton/.placebet) and
+  // fancy (#placeFancyBetButton/.placefancy) — site shows the correct one
+  // based on which market the user tapped. Both listed as fallbacks so either
+  // market type works without needing a separate profile.
+  betexch: {
+    amountSelectors: [
+      'input#stakeValue',
+      'input.stake-input',
+      '#placeBetSilp input.form-control:not([readonly])',
+    ],
+    upButtonSelectors: [
+      'button#placeBetButton',
+      'button.placebet',
+      'button#placeFancyBetButton',
+      'button.placefancy',
+    ],
+    downButtonSelectors: [
+      'button#placeBetButton',
+      'button.placebet',
+      'button#placeFancyBetButton',
+      'button.placefancy',
+    ],
   },
   communnTest: {
     amountSelectors: ['input[placeholder="Enter amount"]'],

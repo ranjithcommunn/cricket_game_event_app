@@ -429,6 +429,27 @@ $('btn-logout').addEventListener('click', async () => {
   await init();
 });
 
+// ── Reload all site tabs ──────────────────────────────────────────────────────
+
+$('btn-reload-tabs').addEventListener('click', async () => {
+  const configs = await getSiteConfigs();
+  const hostnames = new Set(
+    configs.map(c => { try { return new URL(c.url).hostname; } catch { return ''; } }).filter(Boolean)
+  );
+  const tabs = await chrome.tabs.query({});
+  let count = 0;
+  for (const tab of tabs) {
+    if (!tab.id || !tab.url) continue;
+    try {
+      if (hostnames.has(new URL(tab.url).hostname)) {
+        chrome.tabs.reload(tab.id);
+        count++;
+      }
+    } catch {}
+  }
+  await popupLog(count ? `Reloading ${count} tab${count !== 1 ? 's' : ''}…` : 'No matching tabs open', 'info');
+});
+
 // ── Init ──────────────────────────────────────────────────────────────────────
 
 async function init() {
