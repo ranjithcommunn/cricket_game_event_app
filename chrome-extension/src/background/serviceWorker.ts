@@ -184,37 +184,13 @@ async function handleSignal(direction: "up" | "down") {
         broadcastLog(`Fill error on ${hostname}: ${e?.message ?? e}`, "error");
       });
 
-    // Step 2.5: if no stake input is visible the bet slip is not open — skip
-    // this site entirely. Auto-clicking the odds cell to force-open the slip
-    // caused content.ts to detect the click as ODDS_CLICKED, which triggered
-    // a second concurrent Place Bet loop and placed unwanted bets on sites
-    // the user had not manually opened a slip on.
-    const visResult = await chrome.scripting.executeScript({
-      target: { tabId: tab.id },
-      world: "MAIN",
-      func: (amtSels: string[]) => {
-        function isVis(el: Element) {
-          const r = el.getBoundingClientRect();
-          if (r.width === 0 || r.height === 0) return false;
-          const s = window.getComputedStyle(el);
-          return s.display !== "none" && s.visibility !== "hidden";
-        }
-        for (const sel of amtSels) {
-          try {
-            const els = document.querySelectorAll(sel);
-            for (let i = 0; i < els.length; i++) if (isVis(els[i])) return true;
-          } catch {}
-        }
-        return false;
-      },
-      args: [profile.amountSelectors],
-    }).catch(() => null);
-
-    const slipOpen = (visResult as any)?.[0]?.result as boolean | null;
-    if (slipOpen === false) {
-      broadcastLog(`Bet slip not open on ${hostname} — skipping`, "info");
-      return;
-    }
+    // Step 2.5 removed: auto-clicking the odds cell to open bet slips caused
+    // content.ts to fire ODDS_CLICKED → second concurrent Place Bet loop →
+    // unwanted bets. The visibility check that replaced it was too strict for
+    // MUI sites (input has zero dimensions during open animation) and caused
+    // false skips on sites that genuinely had an open slip.
+    // Sites with no open slip time out naturally after 15 Place Bet retries
+    // without placing anything — no explicit guard needed.
 
     // Step 3: trusted click
     const buttonSelectors =
