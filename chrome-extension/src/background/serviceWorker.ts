@@ -209,6 +209,18 @@ async function handleSignal(direction: "up" | "down") {
               });
               return _send.apply(this, a);
             };
+            // WebSocket: patch EventTarget.dispatchEvent so existing WS connections
+            // are covered too (MUI exchange sites deliver bet results over WS).
+            const _dispatch = EventTarget.prototype.dispatchEvent;
+            EventTarget.prototype.dispatchEvent = function (ev: Event) {
+              if (ev.type === 'message' && this instanceof WebSocket) {
+                try {
+                  const d = (ev as MessageEvent).data;
+                  if (typeof d === 'string' && /ball.?running/i.test(d)) w.__cextBRResult = 'ball_running';
+                } catch {}
+              }
+              return _dispatch.call(this, ev);
+            };
           },
         })
         .catch(() => {});
@@ -785,8 +797,18 @@ async function checkBetOutcome(tabId: number): Promise<'ball_running' | 'other'>
       func: () => {
         const re = /ball.?running/i;
 
-        // ── Fetch/XHR interceptor result (most reliable — raw server response) ─
+        // ── Fetch/XHR/WebSocket interceptor result ───────────────────────────
         if ((window as any).__cextBRResult === 'ball_running') return 'ball_running';
+
+        // ── Specific error-phrase body scan ──────────────────────────────────
+        // Market table banners say only "BALL RUNNING" (two words).
+        // Error toasts say "Market status is BALL_RUNNING" or "Bet failed".
+        // This regex matches the toast text only, so body scan is safe here.
+        const bodyText = document.body.textContent ?? '';
+        if (/(?:bet\s+failed|market\s+status).*ball.?running/i.test(bodyText) ||
+            /ball.?running.*(?:bet\s+failed|market\s+status)/i.test(bodyText)) {
+          return 'ball_running';
+        }
 
         // ── Ionic components: message lives in shadow DOM, not textContent ──────
         // Check .message property first (set by Ionic before rendering), then
