@@ -175,9 +175,44 @@ async function handleSignal(direction: "up" | "down") {
   }
 
   // Phase A: fill stakes on all sites concurrently.
+  // Also inject a fetch/XHR interceptor into each tab so checkBetOutcome can
+  // read the raw server response instead of relying on toast DOM selectors —
+  // much more reliable across different site UI frameworks.
   await Promise.all(
     work.map(async ({ tab, matchingSite, profile, hostname }) => {
       broadcastLog(`Filling ${hostname} stake=${matchingSite.stake}`, "info");
+
+      // Inject once per page-load (guarded by __cextFetchWrapped flag).
+      await chrome.scripting
+        .executeScript({
+          target: { tabId: tab.id! },
+          world: "MAIN",
+          func: () => {
+            const w = window as any;
+            if (w.__cextFetchWrapped) return;
+            w.__cextFetchWrapped = true;
+            w.__cextBRResult = null;
+            // Wrap fetch
+            const _f = window.fetch;
+            window.fetch = async function (...a: Parameters<typeof fetch>) {
+              const r = await _f.apply(this, a);
+              r.clone().text().then(t => {
+                if (/ball.?running/i.test(t)) w.__cextBRResult = 'ball_running';
+              }).catch(() => {});
+              return r;
+            };
+            // Wrap XHR (some sites use XMLHttpRequest instead of fetch)
+            const _send = XMLHttpRequest.prototype.send;
+            XMLHttpRequest.prototype.send = function (...a) {
+              this.addEventListener('load', () => {
+                if (/ball.?running/i.test(this.responseText || '')) w.__cextBRResult = 'ball_running';
+              });
+              return _send.apply(this, a);
+            };
+          },
+        })
+        .catch(() => {});
+
       await chrome.scripting
         .executeScript({
           target: { tabId: tab.id! },
@@ -284,6 +319,11 @@ async function handleSignal(direction: "up" | "down") {
       };
 
       const placeBetNow = async (): Promise<void> => {
+        // Reset interceptor flag so this bet's response is checked fresh.
+        await chrome.scripting.executeScript({
+          target: { tabId }, world: 'MAIN',
+          func: () => { (window as any).__cextBRResult = null; },
+        }).catch(() => {});
         await fireCdpClick(tabId, currentPos, btnSels);
         broadcastLog(`Placing bet on ${hostname} (${direction})`, "ok");
         doConfirm();
@@ -744,6 +784,9 @@ async function checkBetOutcome(tabId: number): Promise<'ball_running' | 'other'>
       world: 'MAIN',
       func: () => {
         const re = /ball.?running/i;
+
+        // ── Fetch/XHR interceptor result (most reliable — raw server response) ─
+        if ((window as any).__cextBRResult === 'ball_running') return 'ball_running';
 
         // ── Ionic components: message lives in shadow DOM, not textContent ──────
         // Check .message property first (set by Ionic before rendering), then
