@@ -3,6 +3,12 @@ export interface AutomationResult {
   message: string;
 }
 
+export interface PageDebugMessage {
+  source: 'cricket-page-debug';
+  kind?: string;
+  message?: string;
+}
+
 export interface AutomationMessage {
   source: 'cricket-signal-automation';
   requestId: string;

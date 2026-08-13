@@ -5,7 +5,7 @@ import { Direction } from '../types';
 import { buildFillAmountScript, buildClickButtonScript } from './buildInjectionScript';
 import { getWebViewRef, measureWebView } from './webviewRefRegistry';
 import { tapAt } from './nativeTap';
-import { AutomationMessage, AutomationResult } from './types';
+import { AutomationMessage, AutomationResult, PageDebugMessage } from './types';
 
 const RESPONSE_TIMEOUT_MS = 5000;
 
@@ -75,14 +75,22 @@ export const triggerAutomation = (profile: SelectorProfile, direction: Direction
 };
 
 export const handleWebViewMessage = (event: WebViewMessageEvent): void => {
-  let parsed: AutomationMessage;
+  let raw: AutomationMessage | PageDebugMessage;
   try {
-    parsed = JSON.parse(event.nativeEvent.data);
+    raw = JSON.parse(event.nativeEvent.data);
   } catch {
     return;
   }
 
-  if (parsed.source !== 'cricket-signal-automation') return;
+  // Page-debug messages (amount-matches diagnostics etc.) — log and exit.
+  if (raw.source === 'cricket-page-debug') {
+    const dbg = raw as PageDebugMessage;
+    console.log(`[DBG-PAGE] ${dbg.kind ?? 'msg'}: ${dbg.message ?? JSON.stringify(dbg)}`);
+    return;
+  }
+
+  if (raw.source !== 'cricket-signal-automation') return;
+  const parsed = raw as AutomationMessage;
 
   console.log('[AUTO] webview message:', JSON.stringify(parsed));
 
