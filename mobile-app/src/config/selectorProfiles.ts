@@ -390,6 +390,10 @@ export const SELECTOR_PROFILE_REGISTRY: Record<string, SelectorProfile> = {
       'button.place-but',
       // playinboss.com / playinmatch99.com
       'button.placeBetBtn',
+      // tigerbet24.com
+      '.bet-input-container button.btn-success',
+      // jeetoyaaro.com — Place Bet has class "placebg"; Cancel has "cancelbg"
+      'button.placebg',
       'button[type="submit"]',
     ],
     downButtonSelectors: [
@@ -430,6 +434,8 @@ export const SELECTOR_PROFILE_REGISTRY: Record<string, SelectorProfile> = {
       'button.place-but',
       // playinboss.com / playinmatch99.com
       'button.placeBetBtn',
+      // tigerbet24.com
+      '.bet-input-container button.btn-success',
       'button[type="submit"]',
     ],
     confirmButtonSelectors: ['a[ng-click="modalOptions.ok()"]'],
@@ -597,6 +603,10 @@ export const SELECTOR_PROFILE_REGISTRY: Record<string, SelectorProfile> = {
       'button.place-but',
       // playinboss.com / playinmatch99.com
       'button.placeBetBtn',
+      // tigerbet24.com
+      '.bet-input-container button.btn-success',
+      // jeetoyaaro.com — Place Bet has class "placebg"; Cancel has "cancelbg"
+      'button.placebg',
       'button[type="submit"]',
     ],
     downButtonSelectors: [

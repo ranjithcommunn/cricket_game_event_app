@@ -92,6 +92,10 @@ const COMMON_BUTTON_SELECTORS = [
   'button[type="submit"]',
   // sky-exchange.com — Place Bets is an <a> tag with id="placeBets"
   'a#placeBets',
+  // tigerbet24.com — Place Bet button inside bet-input-container
+  '.bet-input-container button.btn-success',
+  // jeetoyaaro.com — Place Bet has class "placebg"; Cancel has "cancelbg"
+  'button.placebg',
 ];
 
 export const UP_BUTTON_SELECTORS = [
@@ -239,6 +243,14 @@ export const SITE_URL_REGISTRY: Array<{
     // slug is optional for navigation so omitted here.
     match: h => h === 'gamexch.com' || h.endsWith('.gamexch.com'),
     buildUrl: (origin, _h, eventId) => `${origin}/event/${eventId}`,
+  },
+  {
+    // jeetoyaaro.com — path-based routing: /event/{sportId}/{eventId}
+    match: h => h === 'jeetoyaaro.com' || h.endsWith('.jeetoyaaro.com'),
+    buildUrl: (origin, _h, eventId, sourcePath) => {
+      const sportId = sourcePath.match(/\/event\/(\d+)\//)?.[1] ?? '4';
+      return `${origin}/event/${sportId}/${eventId}`;
+    },
   },
   {
     // bsf111.com — query-param routing: /user/match?match_id={eventId}

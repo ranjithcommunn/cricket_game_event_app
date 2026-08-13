@@ -27,6 +27,14 @@ function resolveUrlType(url: string, storedType?: string): string {
 let socket: Socket | null = null;
 let currentAuth: AuthState | null = null;
 
+// Tabs where chrome.debugger is already attached — avoids the ~50ms attach
+// latency on every bet click. Populated by startWatcherOnTab; cleared on detach.
+const debuggerAttached = new Set<number>();
+
+chrome.debugger.onDetach.addListener((source) => {
+  if (source.tabId != null) debuggerAttached.delete(source.tabId);
+});
+
 // ── Socket connection ─────────────────────────────────────────────────────────
 
 function connectSocket(auth: AuthState) {
@@ -122,7 +130,16 @@ async function handleSignal(direction: "up" | "down") {
   const selectorKeys =
     userSettings?.selectorKeys ?? DEFAULT_SETTINGS.selectorKeys;
   const tabs = await chrome.tabs.query({});
+
+  // Build the list of tabs to process first (dedup by hostname)
   const processedHosts = new Set<string>();
+  type TabWork = {
+    tab: chrome.tabs.Tab;
+    matchingSite: (typeof activeSites)[0];
+    profile: ReturnType<typeof profileForType>;
+    hostname: string;
+  };
+  const work: TabWork[] = [];
 
   for (const tab of tabs) {
     if (!tab.id || !tab.url) continue;
@@ -147,115 +164,168 @@ async function handleSignal(direction: "up" | "down") {
         return matchingSite.url;
       }
     })();
-    if (processedHosts.has(hostname)) continue; // skip duplicate tabs for same site
+    if (processedHosts.has(hostname)) continue;
     processedHosts.add(hostname);
 
     const profile = profileForType(
       resolveUrlType(matchingSite.url, matchingSite.urlType),
       selectorKeys,
     );
-    broadcastLog(`Filling ${hostname} stake=${matchingSite.stake}`, "info");
-
-    // Step 1: set target stake on window
-    await chrome.scripting
-      .executeScript({
-        target: { tabId: tab.id },
-        world: "MAIN",
-        func: (stake: number) => {
-          (window as any).__cricketTargetStake = stake;
-        },
-        args: [matchingSite.stake],
-      })
-      .catch(() => {});
-
-    // Step 2: fill stake
-    await chrome.scripting
-      .executeScript({
-        target: { tabId: tab.id },
-        world: "MAIN",
-        func: runFillOnce,
-        args: [
-          matchingSite.stake,
-          profile.amountSelectors,
-          profile.displaySelectors,
-        ],
-      })
-      .catch((e) => {
-        broadcastLog(`Fill error on ${hostname}: ${e?.message ?? e}`, "error");
-      });
-
-    // Step 2.5 removed: auto-clicking the odds cell to open bet slips caused
-    // content.ts to fire ODDS_CLICKED → second concurrent Place Bet loop →
-    // unwanted bets. The visibility check that replaced it was too strict for
-    // MUI sites (input has zero dimensions during open animation) and caused
-    // false skips on sites that genuinely had an open slip.
-    // Sites with no open slip time out naturally after 15 Place Bet retries
-    // without placing anything — no explicit guard needed.
-
-    // Step 3: trusted click
-    const buttonSelectors =
-      direction === "up"
-        ? profile.upButtonSelectors
-        : profile.downButtonSelectors;
-    const tabIdCopy = tab.id!;
-    const stakeCopy = matchingSite.stake;
-    // Prevent signal's Place Bet click from triggering copy-bet on this tab
-    copyBetInFlight.add(tabIdCopy);
-    setTimeout(() => copyBetInFlight.delete(tabIdCopy), 15000);
-
-    // Retry placing bet: bet slip may still be opening on copy sites.
-    // Try every 800ms for up to 8 attempts (~6.4s window).
-    const confirmSels = profile.confirmSelectors;
-    let placed = false;
-    const tryPlace = async (attempt: number) => {
-      if (placed) return;
-      const clicked = await trustedClickOnTab(
-        tabIdCopy,
-        buttonSelectors,
-        profile.amountSelectors,
-        stakeCopy,
-      ).catch((e: any) => {
-        broadcastLog(`Click error on ${hostname}: ${e?.message ?? e}`, "error");
-        return false;
-      });
-      if (clicked) {
-        placed = true;
-        broadcastLog(`Placing bet on ${hostname} (${direction})`, "ok");
-        if (confirmSels.length) {
-          setTimeout(() => {
-            chrome.scripting
-              .executeScript({
-                target: { tabId: tabIdCopy },
-                world: "MAIN",
-                func: (sels: string[]) => {
-                  for (const sel of sels) {
-                    const el = document.querySelector(sel);
-                    if (el) {
-                      (el as HTMLElement).click();
-                      return;
-                    }
-                  }
-                },
-                args: [confirmSels],
-              })
-              .catch(() => {});
-          }, 600);
-        }
-      } else if (attempt < 15) {
-        broadcastLog(
-          `Place Bet not ready on ${hostname}, retrying (${attempt}/15)…`,
-          "info",
-        );
-        setTimeout(() => tryPlace(attempt + 1), 800);
-      } else {
-        broadcastLog(
-          `Place Bet: button not found on ${hostname} after 15 attempts`,
-          "error",
-        );
-      }
-    };
-    setTimeout(() => tryPlace(1), 800);
+    work.push({ tab, matchingSite, profile, hostname });
   }
+
+  // Phase A: fill stakes on all sites concurrently.
+  await Promise.all(
+    work.map(async ({ tab, matchingSite, profile, hostname }) => {
+      broadcastLog(`Filling ${hostname} stake=${matchingSite.stake}`, "info");
+      await chrome.scripting
+        .executeScript({
+          target: { tabId: tab.id! },
+          world: "MAIN",
+          func: runFillOnce,
+          args: [matchingSite.stake, profile.amountSelectors, profile.displaySelectors],
+        })
+        .catch((e) => {
+          broadcastLog(`Fill error on ${hostname}: ${e?.message ?? e}`, "error");
+        });
+    })
+  );
+
+  // Phase B: find Place Bet button position on every site in parallel.
+  // All sites poll concurrently; we wait for the SLOWEST one (or timeout).
+  // This is what enables Phase C to fire all clicks at the same instant.
+  type ReadySite = {
+    tabId: number;
+    hostname: string;
+    pos: { x: number; y: number };
+    profile: ReturnType<typeof profileForType>;
+    stake: number;
+    btnSels: string[];
+    confirmSels: string[];
+  };
+
+  const findDeadline = Date.now() + 5000; // 5s to find buttons across all sites
+
+  const readySites = (
+    await Promise.all(
+      work.map(async ({ tab, matchingSite, profile, hostname }): Promise<ReadySite | null> => {
+        const tabId = tab.id!;
+        const btnSels =
+          direction === "up" ? profile.upButtonSelectors : profile.downButtonSelectors;
+
+        while (Date.now() < findDeadline) {
+          const pos = await findPlaceBetPosition(
+            tabId, btnSels, profile.amountSelectors, matchingSite.stake,
+          );
+          if (pos) {
+            return {
+              tabId, hostname, pos, profile,
+              stake: matchingSite.stake, btnSels,
+              confirmSels: profile.confirmSelectors,
+            };
+          }
+          await new Promise(r => setTimeout(r, 100));
+        }
+        broadcastLog(`Place Bet: button not found on ${hostname}`, "error");
+        return null;
+      })
+    )
+  ).filter((s): s is ReadySite => s !== null);
+
+  if (!readySites.length) return;
+
+  // Phase C-pre: attach debugger to every site that isn't pre-attached yet.
+  // chrome.debugger.attach is slow and Chrome serialises it across tabs —
+  // if we let fireCdpClick do the attach inside the simultaneous Promise.all,
+  // the second tab blocks until the first finishes attaching, staggering clicks
+  // by 100–4000ms per site. Attaching everything here, before the fire loop,
+  // means Phase C only sends already-open CDP commands in parallel.
+  await Promise.all(
+    readySites
+      .filter((s) => !debuggerAttached.has(s.tabId))
+      .map(async (s) => {
+        try {
+          await chrome.debugger.attach({ tabId: s.tabId }, "1.3");
+          debuggerAttached.add(s.tabId);
+        } catch {
+          // Already attached or DevTools open — fireCdpClick handles fallback
+        }
+      }),
+  );
+
+  // Phase C: fire CDP clicks to ALL ready sites simultaneously.
+  // Every site in readySites clicks at the exact same moment.
+  await Promise.all(
+    readySites.map(async (site) => {
+      const { tabId, hostname, profile, stake, btnSels, confirmSels } = site;
+      let currentPos = site.pos;
+      let ballRunningRetries = 0;
+
+      copyBetInFlight.add(tabId);
+      setTimeout(() => copyBetInFlight.delete(tabId), 15000);
+
+      const doConfirm = () => {
+        if (!confirmSels.length) return;
+        setTimeout(() => {
+          chrome.scripting
+            .executeScript({
+              target: { tabId },
+              world: "MAIN",
+              func: (sels: string[]) => {
+                for (const sel of sels) {
+                  const el = document.querySelector(sel);
+                  if (el) { (el as HTMLElement).click(); return; }
+                }
+              },
+              args: [confirmSels],
+            })
+            .catch(() => {});
+        }, 600);
+      };
+
+      const placeBetNow = async (): Promise<void> => {
+        await fireCdpClick(tabId, currentPos, btnSels);
+        broadcastLog(`Placing bet on ${hostname} (${direction})`, "ok");
+        doConfirm();
+
+        // Background BALL_RUNNING monitor — zero latency on successful bets.
+        checkBetOutcome(tabId).then(async (outcome) => {
+          if (outcome !== "ball_running") return;
+          if (ballRunningRetries >= 3) {
+            broadcastLog(`BALL_RUNNING on ${hostname} — max retries reached`, "error");
+            return;
+          }
+          ballRunningRetries++;
+          broadcastLog(
+            `BALL_RUNNING on ${hostname} — auto-retry ${ballRunningRetries}/3`,
+            "error",
+          );
+
+          // Start watching immediately — restageForBallRunning polls every 50ms
+          // until the exact same odds cell is enabled again, then fires.
+          await restageForBallRunning(tabId);
+
+          // Re-find button after re-stage (slip just reopened)
+          const retryDeadline = Date.now() + 5000;
+          let newPos: { x: number; y: number } | null = null;
+          while (Date.now() < retryDeadline) {
+            newPos = await findPlaceBetPosition(tabId, btnSels, profile.amountSelectors, stake);
+            if (newPos) break;
+            await new Promise(r => setTimeout(r, 50));
+          }
+
+          if (newPos) {
+            currentPos = newPos;
+            await placeBetNow();
+          } else {
+            broadcastLog(`BALL_RUNNING retry: button not found on ${hostname}`, "error");
+          }
+        });
+      };
+
+      await placeBetNow();
+    })
+  );
 }
 
 // ── Automation: fill stake (injected into MAIN world) ─────────────────────────
@@ -510,14 +580,15 @@ function runDismissWatcher(dismissSelectors: string[]) {
 // bypassing anti-bot guards on cric777.co, nitinn247.com, allpanelexch9.co etc.
 // Falls back to synthetic .click() if debugger attach fails (DevTools open).
 
-// Returns true if a button was found and clicked, false if not found (caller can retry).
-async function trustedClickOnTab(
+// Find the Place Bet button and return its screen coordinates.
+// Fills stake, force-enables button, and checks visibility in one IPC call.
+// Returns null if button not visible yet — caller should retry.
+async function findPlaceBetPosition(
   tabId: number,
   buttonSelectors: string[],
   amountSelectors: string[],
   stake: number,
-): Promise<boolean> {
-  // Step 0: dismiss any blocking modal (Rules/T&C popups) before attempting click
+): Promise<{ x: number; y: number } | null> {
   await chrome.scripting
     .executeScript({
       target: { tabId },
@@ -527,8 +598,7 @@ async function trustedClickOnTab(
     })
     .catch(() => {});
 
-  // Step 1: ensure stake + force-enable button via executeScript
-  await chrome.scripting
+  const posResult = await chrome.scripting
     .executeScript({
       target: { tabId },
       world: "MAIN",
@@ -558,91 +628,62 @@ async function trustedClickOnTab(
             const proto = Object.getPrototypeOf(stakeEl);
             const desc = Object.getOwnPropertyDescriptor(proto, "value");
             if (desc?.set) desc.set.call(stakeEl, String(stakeVal));
-            else stakeEl.value = String(stakeVal);
+            else (stakeEl as HTMLInputElement).value = String(stakeVal);
             stakeEl.dispatchEvent(new Event("input", { bubbles: true }));
             stakeEl.dispatchEvent(new Event("change", { bubbles: true }));
           }
-        }
-        const btn = queryFirst(btnSels) as HTMLButtonElement | null;
-        if (btn) {
-          btn.disabled = false;
-          btn.classList.remove("disabled", "disable");
-        }
-      },
-      args: [buttonSelectors, amountSelectors, stake],
-    })
-    .catch(() => {});
-
-  // Step 2: get button center coordinates — also verify nothing is covering it
-  const posResult = await chrome.scripting
-    .executeScript({
-      target: { tabId },
-      world: "MAIN",
-      func: (btnSels: string[]) => {
-        function isVisible(el: Element) {
-          const r = el.getBoundingClientRect();
-          if (r.width === 0 && r.height === 0) return false;
-          const s = window.getComputedStyle(el);
-          return s.display !== "none" && s.visibility !== "hidden";
         }
         for (const sel of btnSels) {
           const ms = document.querySelectorAll(sel);
           for (let i = 0; i < ms.length; i++) {
             if (!isVisible(ms[i])) continue;
-            const r = ms[i].getBoundingClientRect();
+            const btn = ms[i] as HTMLButtonElement;
+            btn.disabled = false;
+            btn.classList.remove("disabled", "disable");
+            const r = btn.getBoundingClientRect();
             const x = Math.round(r.left + r.width / 2);
             const y = Math.round(r.top + r.height / 2);
-            // Check nothing is covering the button at click coordinates.
-            // If a modal/overlay is on top, elementFromPoint returns the overlay
-            // element — returning null here lets the retry loop wait for it to close.
             const top = document.elementFromPoint(x, y);
-            if (top && !ms[i].contains(top) && top !== ms[i]) return null;
+            if (top && !btn.contains(top) && top !== btn) return null;
             return { x, y };
           }
         }
         return null;
       },
-      args: [buttonSelectors],
+      args: [buttonSelectors, amountSelectors, stake],
     })
     .catch(() => null);
 
-  const pos = (posResult as any)?.[0]?.result as {
-    x: number;
-    y: number;
-  } | null;
-  if (!pos) return false; // button not visible yet — caller can retry
+  return (posResult as any)?.[0]?.result ?? null;
+}
 
-  // Step 3: dispatch trusted mouse click via debugger
+// Fire a trusted CDP mouse click at the given screen coordinates.
+// Falls back to synthetic .click() if debugger attach fails (DevTools open).
+async function fireCdpClick(
+  tabId: number,
+  pos: { x: number; y: number },
+  buttonSelectors: string[] = [],
+): Promise<void> {
   try {
-    await chrome.debugger.attach({ tabId }, "1.3");
+    if (!debuggerAttached.has(tabId)) {
+      await chrome.debugger.attach({ tabId }, "1.3");
+    }
     await chrome.debugger.sendCommand({ tabId }, "Input.dispatchMouseEvent", {
-      type: "mouseMoved",
-      x: pos.x,
-      y: pos.y,
-      button: "none",
-      clickCount: 0,
-      modifiers: 0,
+      type: "mouseMoved", x: pos.x, y: pos.y, button: "none", clickCount: 0, modifiers: 0,
     } as object);
-    await new Promise((r) => setTimeout(r, 80));
+    await new Promise((r) => setTimeout(r, 10));
     await chrome.debugger.sendCommand({ tabId }, "Input.dispatchMouseEvent", {
-      type: "mousePressed",
-      x: pos.x,
-      y: pos.y,
-      button: "left",
-      clickCount: 1,
-      modifiers: 0,
+      type: "mousePressed", x: pos.x, y: pos.y, button: "left", clickCount: 1, modifiers: 0,
     } as object);
     await chrome.debugger.sendCommand({ tabId }, "Input.dispatchMouseEvent", {
-      type: "mouseReleased",
-      x: pos.x,
-      y: pos.y,
-      button: "left",
-      clickCount: 1,
-      modifiers: 0,
+      type: "mouseReleased", x: pos.x, y: pos.y, button: "left", clickCount: 1, modifiers: 0,
     } as object);
     await chrome.debugger.detach({ tabId });
+    debuggerAttached.delete(tabId);
+    chrome.debugger.attach({ tabId }, "1.3").then(() => {
+      debuggerAttached.add(tabId);
+    }).catch(() => {});
   } catch {
-    // Fallback: synthetic click (e.g. DevTools already open on this tab)
     await chrome.scripting
       .executeScript({
         target: { tabId },
@@ -676,7 +717,257 @@ async function trustedClickOnTab(
       })
       .catch(() => {});
   }
-  return true; // button was found and click dispatched
+}
+
+// Backward-compat wrapper: find position then click (used by restageForBallRunning).
+async function trustedClickOnTab(
+  tabId: number,
+  buttonSelectors: string[],
+  amountSelectors: string[],
+  stake: number,
+): Promise<boolean> {
+  const pos = await findPlaceBetPosition(tabId, buttonSelectors, amountSelectors, stake);
+  if (!pos) return false;
+  await fireCdpClick(tabId, pos, buttonSelectors);
+  return true;
+}
+
+// Polls the tab DOM for up to ~3s after a Place Bet click, looking for a
+// BALL_RUNNING rejection toast. Runs async/in-background so it adds zero
+// latency to successful bets. Returns 'ball_running' if detected, 'other' if
+// no rejection found within the window.
+async function checkBetOutcome(tabId: number): Promise<'ball_running' | 'other'> {
+  await new Promise(r => setTimeout(r, 100)); // wait for server round-trip
+  for (let i = 0; i < 30; i++) {
+    const res = await chrome.scripting.executeScript({
+      target: { tabId },
+      world: 'MAIN',
+      func: () => {
+        const re = /ball.?running/i;
+
+        // ── Ionic components: message lives in shadow DOM, not textContent ──────
+        // Check .message property first (set by Ionic before rendering), then
+        // pierce shadowRoot for the rendered text.
+        const ionTags = ['ion-toast', 'ion-alert'];
+        for (const tag of ionTags) {
+          const els = document.querySelectorAll(tag);
+          for (let j = 0; j < els.length; j++) {
+            const el = els[j] as any;
+            if (re.test(el.message ?? '')) return 'ball_running';
+            const shadow = el.shadowRoot;
+            if (shadow) {
+              const msgEl = shadow.querySelector(
+                '.toast-message,.toast-content-message,.alert-message,.alert-sub-title',
+              ) as HTMLElement | null;
+              if (msgEl && re.test(msgEl.textContent ?? '')) return 'ball_running';
+            }
+          }
+        }
+
+        // ── Non-Ionic / MUI / generic toasts (textContent works fine here) ────
+        const sels = [
+          '.toast-message', '.alert-message',
+          'ion-toast-wrapper', '.toast-wrapper',
+          '[role="alert"]',
+          '.MuiAlert-root', '.MuiSnackbar-root', '.MuiAlert-message',
+          '[class*="toast"]', '[class*="snackbar"]', '[class*="notification"]',
+          '[class*="error-msg"]',
+        ];
+        for (const s of sels) {
+          const els = document.querySelectorAll(s);
+          for (let j = 0; j < els.length; j++) {
+            if (re.test(els[j].textContent ?? '')) return 'ball_running';
+          }
+        }
+
+        // NOTE: do NOT scan document.body.textContent — market tables contain
+        // "BALL RUNNING" banners for OTHER markets even when our bet succeeded,
+        // which causes false positives and duplicate bets.
+        return null;
+      },
+    }).catch(() => null);
+    if ((res as any)?.[0]?.result === 'ball_running') return 'ball_running';
+    await new Promise(r => setTimeout(r, 150));
+  }
+  return 'other';
+}
+
+// After BALL_RUNNING, the site closes the bet slip. This re-opens it by
+// re-running findMarketOddsTarget on the target tab, CDP-clicking the odds
+// cell, and filling the stake — exactly as scheduleCopyBetInjection does.
+// Returns after the stake fill delay so the caller can immediately tryPlace.
+async function restageForBallRunning(tabId: number): Promise<boolean> {
+  const p = lastCopyBetStage.get(tabId);
+  if (!p) return false;
+
+  type FindOk = {
+    ok: true;
+    x: number;
+    y: number;
+    matchedOdds: string;
+    matchedSide: string;
+  };
+
+  // Single polling loop: keep scanning the market every 300ms for up to 30s
+  // until the EXACT target odds cell reappears AND is no longer disabled.
+  // This handles both "market still suspended" and "odds briefly changed"
+  // scenarios — we simply wait for our price to come back, then fire.
+  broadcastLog(
+    `Re-stage: watching for ${p.side} ${p.oddsValue} on ${p.label}…`,
+    "info",
+  );
+
+  let readyCoords: { x: number; y: number } | null = null;
+  const watchDeadline = Date.now() + 30000; // 30s window — covers full delivery + market reopen
+
+  while (Date.now() < watchDeadline) {
+    const result = await chrome.scripting
+      .executeScript({
+        target: { tabId },
+        world: "MAIN",
+        func: findMarketOddsTarget,
+        args: [p.marketName, p.side, p.oddsValue],
+      })
+      .catch(() => null);
+
+    const found = result?.[0]?.result as FindOk | { ok: false } | null;
+
+    if (found?.ok) {
+      const r = found as FindOk;
+      // Exact same odds + side?
+      if (
+        parseFloat(r.matchedOdds) === parseFloat(p.oddsValue) &&
+        r.matchedSide === p.side
+      ) {
+        // Is the cell enabled (not disabled by BALL_RUNNING)?
+        const statusRes = await chrome.scripting
+          .executeScript({
+            target: { tabId },
+            world: "MAIN",
+            func: () => {
+              const el = document.querySelector(
+                "[data-cext]",
+              ) as HTMLElement | null;
+              if (!el) return "lost";
+              return el.classList.contains("disabled") ? "disabled" : "ready";
+            },
+          })
+          .catch(() => null);
+        const status = (statusRes as any)?.[0]?.result as string | null;
+        if (status === "ready") {
+          readyCoords = { x: r.x, y: r.y };
+          break;
+        }
+      }
+    }
+
+    await new Promise((r) => setTimeout(r, 50));
+  }
+
+  if (!readyCoords) {
+    broadcastLog(
+      `Re-stage: ${p.side} ${p.oddsValue} not available within 30s on ${p.label} — giving up`,
+      "error",
+    );
+    return false;
+  }
+
+  broadcastLog(
+    `Re-stage: ${p.side} ${p.oddsValue} back on ${p.label} — opening slip`,
+    "ok",
+  );
+
+  const { x, y } = readyCoords;
+
+  // Guard: prevent the re-stage click from triggering copy-bet SOURCE cascade
+  copyBetInFlight.add(tabId);
+  setTimeout(() => copyBetInFlight.delete(tabId), 3000);
+
+  // CDP click to reopen the slip
+  try {
+    if (!debuggerAttached.has(tabId))
+      await chrome.debugger.attach({ tabId }, "1.3");
+    await chrome.debugger.sendCommand({ tabId }, "Input.dispatchMouseEvent", {
+      type: "mouseMoved",
+      x,
+      y,
+      button: "none",
+      clickCount: 0,
+      modifiers: 0,
+    } as object);
+    await new Promise((r) => setTimeout(r, 10));
+    await chrome.debugger.sendCommand({ tabId }, "Input.dispatchMouseEvent", {
+      type: "mousePressed",
+      x,
+      y,
+      button: "left",
+      clickCount: 1,
+      modifiers: 0,
+    } as object);
+    await chrome.debugger.sendCommand({ tabId }, "Input.dispatchMouseEvent", {
+      type: "mouseReleased",
+      x,
+      y,
+      button: "left",
+      clickCount: 1,
+      modifiers: 0,
+    } as object);
+    await chrome.debugger.detach({ tabId });
+    debuggerAttached.delete(tabId);
+  } catch {
+    await chrome.scripting
+      .executeScript({
+        target: { tabId },
+        world: "MAIN",
+        func: (cx: number, cy: number) => {
+          const el = document.elementFromPoint(cx, cy) as HTMLElement | null;
+          if (el) el.click();
+          const cext = document.querySelector(
+            "[data-cext]",
+          ) as HTMLElement | null;
+          if (cext) cext.click();
+        },
+        args: [x, y],
+      })
+      .catch(() => {});
+  }
+
+  // Angular-zone direct click — catches sites where an overlay blocks coords
+  await chrome.scripting
+    .executeScript({
+      target: { tabId },
+      world: "MAIN",
+      func: () => {
+        const el = document.querySelector(
+          "[data-cext]",
+        ) as HTMLElement | null;
+        if (!el) return;
+        el.removeAttribute("data-cext");
+        const w = window as any;
+        const tas = w.getAllAngularTestabilities?.();
+        if (tas?.length && tas[0]._ngZone?.run) {
+          tas[0]._ngZone.run(() => el.click());
+        } else if (w.jQuery) {
+          w.jQuery(el).trigger("click");
+        } else {
+          el.click();
+        }
+      },
+    })
+    .catch(() => {});
+
+  // Re-attach debugger for next signal
+  chrome.debugger
+    .attach({ tabId }, "1.3")
+    .then(() => {
+      debuggerAttached.add(tabId);
+    })
+    .catch(() => {});
+
+  // No fixed wait here — the caller's findPlaceBetPosition loop polls every
+  // 50ms, fills stake, and fires the moment the Place Bet button appears.
+  broadcastLog(`Re-staged ${p.label} — placing bet now`, "ok");
+  return true;
 }
 
 // ── Fill watcher: start on tab load ──────────────────────────────────────────
@@ -715,6 +1006,13 @@ async function startWatcherOnTab(tabId: number, tabUrl: string) {
     selectorKeys,
   );
   broadcastLog(`Watcher injected: ${host}`, "info");
+
+  // Pre-attach debugger now so trustedClickOnTab skips the ~50ms attach at signal time.
+  // Fire-and-forget — if DevTools is already open on this tab, attach will fail
+  // silently and trustedClickOnTab will attach on demand instead.
+  chrome.debugger.attach({ tabId }, "1.3").then(() => {
+    debuggerAttached.add(tabId);
+  }).catch(() => {});
 
   await chrome.scripting
     .executeScript({
@@ -1123,6 +1421,17 @@ function findMarketOddsTarget(
 // ── Copy-bet: loop prevention ─────────────────────────────────────────────────
 const copyBetInFlight = new Set<number>();
 
+// ── Copy-bet: staging params per tab (for BALL_RUNNING re-stage) ─────────────
+interface CopyBetStageParams {
+  marketName: string;
+  side: 'BACK' | 'LAY';
+  oddsValue: string;
+  stake: number;
+  profile: ReturnType<typeof profileForType>;
+  label: string;
+}
+const lastCopyBetStage = new Map<number, CopyBetStageParams>();
+
 // ── Copy-bet: last-known marketId per sky-exchange hostname ───────────────────
 // bxawscf.sky-exchange.com needs ?marketId=X to render the fancy-bet table.
 // We capture it whenever the user visits the page so we can reuse it on navigation.
@@ -1140,9 +1449,11 @@ function scheduleCopyBetInjection(
   delayMs: number,
   label: string,
 ) {
-  // Mark tab as in-flight so its injected click doesn't loop back
+  // Mark tab as in-flight so its injected click doesn't loop back.
+  // 3s is enough to cover the CDP + element click; shorter window lets the
+  // user manually re-click on this site to change their selection.
   copyBetInFlight.add(tabId);
-  setTimeout(() => copyBetInFlight.delete(tabId), 10000);
+  setTimeout(() => copyBetInFlight.delete(tabId), 3000);
 
   setTimeout(async () => {
     // Step 1: find viewport coords of the target odds cell
@@ -1352,52 +1663,76 @@ function scheduleCopyBetInjection(
       x: number;
       y: number;
     } | null;
-    const clickX = live?.x ?? coords.x;
-    const clickY = live?.y ?? coords.y;
+    // Background tabs return {x:0, y:0} from getBoundingClientRect — fall back
+    // to coords from findMarketOddsTarget which runs in the same render cycle.
+    const validLive = live && live.x > 0 && live.y > 0;
+    const clickX = validLive ? live!.x : coords.x;
+    const clickY = validLive ? live!.y : coords.y;
 
-    // Step 2: trusted CDP click so Angular/anti-bot guards see isTrusted=true
-    broadcastLog(`CLICK SENT x=${clickX} y=${clickY} → ${label}`, "info");
-    try {
-      await chrome.debugger.attach({ tabId }, "1.3");
-      await chrome.debugger.sendCommand({ tabId }, "Input.dispatchMouseEvent", {
-        type: "mouseMoved",
-        x: clickX,
-        y: clickY,
-        button: "none",
-        clickCount: 0,
-        modifiers: 0,
-      } as object);
-      await new Promise((r) => setTimeout(r, 80));
-      await chrome.debugger.sendCommand({ tabId }, "Input.dispatchMouseEvent", {
-        type: "mousePressed",
-        x: clickX,
-        y: clickY,
-        button: "left",
-        clickCount: 1,
-        modifiers: 0,
-      } as object);
-      await chrome.debugger.sendCommand({ tabId }, "Input.dispatchMouseEvent", {
-        type: "mouseReleased",
-        x: clickX,
-        y: clickY,
-        button: "left",
-        clickCount: 1,
-        modifiers: 0,
-      } as object);
-      await chrome.debugger.detach({ tabId });
-    } catch {
-      // Fallback when debugger is already attached (DevTools open)
-      await chrome.scripting
-        .executeScript({
-          target: { tabId },
-          world: "MAIN",
-          func: (x: number, y: number) => {
-            const el = document.elementFromPoint(x, y) as HTMLElement | null;
-            if (el) el.click();
-          },
-          args: [clickX, clickY],
-        })
-        .catch(() => {});
+    // Step 2: trusted CDP click so Angular/anti-bot guards see isTrusted=true.
+    // Skip if coordinates are still (0,0) — tab is background and layout hasn't
+    // rendered; the direct element click in step 3 will handle it instead.
+    if (clickX > 0 && clickY > 0) {
+      broadcastLog(`CLICK SENT x=${clickX} y=${clickY} → ${label}`, "info");
+      try {
+        await chrome.debugger.attach({ tabId }, "1.3");
+        await chrome.debugger.sendCommand(
+          { tabId },
+          "Input.dispatchMouseEvent",
+          {
+            type: "mouseMoved",
+            x: clickX,
+            y: clickY,
+            button: "none",
+            clickCount: 0,
+            modifiers: 0,
+          } as object,
+        );
+        await new Promise((r) => setTimeout(r, 80));
+        await chrome.debugger.sendCommand(
+          { tabId },
+          "Input.dispatchMouseEvent",
+          {
+            type: "mousePressed",
+            x: clickX,
+            y: clickY,
+            button: "left",
+            clickCount: 1,
+            modifiers: 0,
+          } as object,
+        );
+        await chrome.debugger.sendCommand(
+          { tabId },
+          "Input.dispatchMouseEvent",
+          {
+            type: "mouseReleased",
+            x: clickX,
+            y: clickY,
+            button: "left",
+            clickCount: 1,
+            modifiers: 0,
+          } as object,
+        );
+        await chrome.debugger.detach({ tabId });
+      } catch {
+        // Fallback when debugger is already attached (DevTools open)
+        await chrome.scripting
+          .executeScript({
+            target: { tabId },
+            world: "MAIN",
+            func: (x: number, y: number) => {
+              const el = document.elementFromPoint(x, y) as HTMLElement | null;
+              if (el) el.click();
+            },
+            args: [clickX, clickY],
+          })
+          .catch(() => {});
+      }
+    } else {
+      broadcastLog(
+        `CLICK SENT skipped (background tab coords unavailable) → ${label}`,
+        "info",
+      );
     }
 
     // Direct element click via Angular zone: handles sites where an overlay div
@@ -1507,6 +1842,8 @@ function scheduleCopyBetInjection(
         `Copy-bet: ready on ${label} — waiting for admin signal`,
         "ok",
       );
+      // Store staging params so BALL_RUNNING retry can re-open the slip
+      lastCopyBetStage.set(tabId, { marketName, side, oddsValue, stake, profile, label });
     }, 1500);
   }, delayMs);
 }

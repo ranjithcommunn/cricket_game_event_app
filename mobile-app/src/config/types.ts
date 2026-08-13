@@ -12,6 +12,8 @@ export const TYPE_KEYS = [
   'iceExchange2',
   'betexch',
   'bsf111',
+  'tigerbet24',
+  'jeetoyaaro',
 ] as const;
 
 export type TypeKey = (typeof TYPE_KEYS)[number];
@@ -39,4 +41,6 @@ export const TYPE_TILES: TypeTile[] = [
   { key: 'iceExchange2',  label: 'Ice Exch 2', color: '#f4a6c0', visible: false },
   { key: 'betexch',       label: 'BetExch',    color: '#43aa8b', visible: true  },
   { key: 'bsf111',        label: 'BSF111',     color: '#e76f51', visible: true  },
+  { key: 'tigerbet24',   label: 'TigerBet24', color: '#ff6b35', visible: true  },
+  { key: 'jeetoyaaro',  label: 'JeetoYaaro', color: '#7b2d8b', visible: true  },
 ];

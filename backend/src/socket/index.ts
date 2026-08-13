@@ -13,6 +13,11 @@ export const createSocketServer = (httpServer: HttpServer): AppSocketServer => {
     transports: ['websocket', 'polling'],
     pingInterval: 15000,
     pingTimeout: 10000,
+    // Signal payloads are ~50 bytes — per-message deflate adds CPU + framing
+    // overhead with no size benefit at this scale. Disable it.
+    perMessageDeflate: false,
+    // Nobody fetches the built-in client bundle; all clients bundle socket.io-client.
+    serveClient: false,
   });
 
   // Authenticate at handshake time — connection is refused before any
