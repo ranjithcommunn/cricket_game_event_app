@@ -235,6 +235,26 @@ async function handleSignal(direction: "up" | "down") {
         .catch((e) => {
           broadcastLog(`Fill error on ${hostname}: ${e?.message ?? e}`, "error");
         });
+
+      // Confirm what value actually landed in the stake input after fill.
+      const fillCheck = await chrome.scripting
+        .executeScript({
+          target: { tabId: tab.id! },
+          world: "MAIN",
+          func: (sels: string[]) => {
+            for (const sel of sels) {
+              const el = document.querySelector(sel) as HTMLInputElement | null;
+              if (el && (el.value || el.textContent)) {
+                return `[${sel}] = "${el.value || el.textContent?.trim()}"`;
+              }
+            }
+            return 'no stake input found';
+          },
+          args: [profile.amountSelectors],
+        })
+        .catch(() => null);
+      const fillStatus = (fillCheck as any)?.[0]?.result ?? 'check failed';
+      broadcastLog(`Stake filled on ${hostname}: ${fillStatus}`, "info");
     })
   );
 
