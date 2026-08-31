@@ -9,7 +9,7 @@ import {
 } from "../shared/selectors";
 import { UserSettings } from "../shared/types";
 
-const SERVER_URL = "https://unityhub.thecode18.com";
+const SERVER_URL = "http://192.168.0.102:9000";
 const API_URL = `${SERVER_URL}/api`;
 
 // Domains auto-classified as skyPanel regardless of stored urlType
@@ -65,7 +65,15 @@ function connectSocket(auth: AuthState) {
 
   socket.on("signal_received", async (data: { signal: "up" | "down" }) => {
     broadcastLog(`Signal: ${data.signal.toUpperCase()}`, "info");
-    await handleSignal(data.signal);
+    // Hover-one-click prototype and the existing direct-fill admin flow are
+    // mutually exclusive per signal — an unexecuted ArmedBet takes over the
+    // signal entirely so the same admin trigger can never fire both paths
+    // (which would place two real bets on the same site).
+    if (currentArmedBet && !currentArmedBet.executed) {
+      await executeArmedBet(data.signal);
+    } else {
+      await handleSignal(data.signal);
+    }
   });
 
   socket.on("connect_error", async (err) => {
@@ -1127,10 +1135,15 @@ async function startWatcherOnTab(tabId: number, tabUrl: string) {
 // Scans every clickable button on the page, scores each against the source
 // BetOption (name 70% + side 20% + odds 10%), returns the highest match.
 
+// dryRun / requireExactMatch are additive params for the hover-one-click prototype's
+// PREP and EXEC phases — default to false so the existing copy-bet call path (which
+// omits them) behaves exactly as before, byte-for-byte.
 function findMarketOddsTarget(
   srcName: string,
   srcSide: "BACK" | "LAY",
   srcOdds: string,
+  dryRun: boolean = false,
+  requireExactMatch: boolean = false,
 ):
   | {
       ok: true;
@@ -1167,6 +1180,16 @@ function findMarketOddsTarget(
       namedCount: number;
       noNameSample: Array<{ cls: string; odds: string; html: string }>;
       noIsBetSample: Array<{ cls: string; odds: string }>;
+    }
+  | {
+      // requireExactMatch result shape — used only by the hover-one-click prototype's
+      // PREP (dryRun=true) and EXEC (dryRun=false) phases.
+      status: "READY" | "NOT_FOUND" | "SIDE_MISMATCH" | "ODDS_MISMATCH";
+      matchedName?: string;
+      matchedSide?: string;
+      matchedOdds?: string;
+      x?: number;
+      y?: number;
     } {
   // ── Inner helpers (all defined here — this function runs in MAIN world) ──────
 
@@ -1475,6 +1498,53 @@ function findMarketOddsTarget(
     total: Math.round(c.total * 100),
   }));
 
+  // ── requireExactMatch: hover-one-click PREP/EXEC path ────────────────────────
+  // Rank purely by name similarity (reuses the same normName/diceSim as above),
+  // then require exact side and exact odds — no fuzzy blending for those two.
+  if (requireExactMatch) {
+    const byName = [...candidates].sort((a, b) => b.nameSim - a.nameSim);
+    const topName = byName[0];
+
+    if (!topName || topName.nameSim < 0.85) {
+      return { status: "NOT_FOUND" };
+    }
+    if (topName.side !== srcSide) {
+      return {
+        status: "SIDE_MISMATCH",
+        matchedName: topName.name,
+        matchedSide: topName.side,
+        matchedOdds: topName.odds,
+      };
+    }
+    const srcOddsNum = parseFloat(srcOdds);
+    const candOddsNum = parseFloat(topName.odds);
+    if (isNaN(srcOddsNum) || isNaN(candOddsNum) || srcOddsNum !== candOddsNum) {
+      return {
+        status: "ODDS_MISMATCH",
+        matchedName: topName.name,
+        matchedSide: topName.side,
+        matchedOdds: topName.odds,
+      };
+    }
+    if (dryRun) {
+      return {
+        status: "READY",
+        matchedName: topName.name,
+        matchedSide: topName.side,
+        matchedOdds: topName.odds,
+      };
+    }
+    const coords = cellCenter(topName.el);
+    return {
+      status: "READY",
+      matchedName: topName.name,
+      matchedSide: topName.side,
+      matchedOdds: topName.odds,
+      x: coords.x,
+      y: coords.y,
+    };
+  }
+
   const best = candidates[0];
 
   if (!best || best.total < 0.9) {
@@ -1521,6 +1591,251 @@ const lastCopyBetStage = new Map<number, CopyBetStageParams>();
 // bxawscf.sky-exchange.com needs ?marketId=X to render the fancy-bet table.
 // We capture it whenever the user visits the page so we can reuse it on navigation.
 const siteMarketIds = new Map<string, string>(); // hostname → marketId
+
+// ═════════════════════════════════════════════════════════════════════════════
+// HOVER-ONE-CLICK PROTOTYPE (experimental branch)
+//
+// Completely separate from the copy-bet flow above and from handleSignal below —
+// neither of those is modified. This block only:
+//   1. Receives HOVER_ARMED from content.ts (capture only, never a click)
+//   2. Preps destinations (dry-run match, logs READY/NOT_FOUND/etc, never clicks)
+//   3. On admin signal, re-validates and — ONLY THEN — fires the real click
+// ═════════════════════════════════════════════════════════════════════════════
+
+interface ArmedBet {
+  id: string;
+  name: string;
+  side: "BACK" | "LAY";
+  odds: string;
+  parentDomain: string;
+  armedAt: number;
+  executed: boolean;
+}
+
+let currentArmedBet: ArmedBet | null = null;
+
+// SAFETY: while true, EXEC revalidates and logs WOULD_CLICK but never fires the
+// real click. Flip to false only after the dry-run flow has been verified clean
+// (ARMED → PREP READY → admin signal → EXEC WOULD_CLICK, no real bet placed).
+const ARMED_BET_DRY_RUN = true;
+
+type ExactMatchResult = {
+  status: "READY" | "NOT_FOUND" | "SIDE_MISMATCH" | "ODDS_MISMATCH";
+  matchedName?: string;
+  matchedSide?: string;
+  matchedOdds?: string;
+  x?: number;
+  y?: number;
+};
+
+// Destinations for this prototype reuse the exact same site set as copy-bet
+// (active + copyEnabled) — no new site-selection concept introduced.
+async function getArmedBetDestinations(): Promise<SiteConfig[]> {
+  const { siteConfigs } = (await chrome.storage.local.get("siteConfigs")) as {
+    siteConfigs?: SiteConfig[];
+  };
+  return (siteConfigs ?? []).filter((s) => s.active && s.copyEnabled);
+}
+
+function findTabForHostname(
+  tabs: chrome.tabs.Tab[],
+  hostname: string,
+): chrome.tabs.Tab | undefined {
+  return tabs.find((t) => {
+    try {
+      return t.url ? new URL(t.url).hostname === hostname : false;
+    } catch {
+      return false;
+    }
+  });
+}
+
+// ── PREP: dry-run match against each destination — never clicks ──────────────
+async function prepArmedBet(armedBet: ArmedBet): Promise<void> {
+  const destinations = await getArmedBetDestinations();
+  if (!destinations.length) {
+    broadcastLog("[PREP] no active+copy-enabled destinations configured", "info");
+    return;
+  }
+
+  const allTabs = await chrome.tabs.query({});
+
+  for (const dest of destinations) {
+    let hostname: string;
+    try {
+      hostname = new URL(dest.url).hostname;
+    } catch {
+      continue;
+    }
+    if (hostname === armedBet.parentDomain) continue; // never prep against the parent itself
+
+    const tab = findTabForHostname(allTabs, hostname);
+    if (!tab?.id) {
+      broadcastLog(`[PREP] ${hostname} NOT_FOUND | no open tab`, "error");
+      continue;
+    }
+
+    const result = await chrome.scripting
+      .executeScript({
+        target: { tabId: tab.id },
+        world: "MAIN",
+        func: findMarketOddsTarget,
+        args: [armedBet.name, armedBet.side, armedBet.odds, true, true],
+      })
+      .catch(() => null);
+
+    const r = result?.[0]?.result as ExactMatchResult | undefined;
+    if (!r) {
+      broadcastLog(`[PREP] ${hostname} NOT_FOUND | script failed`, "error");
+      continue;
+    }
+
+    if (r.status === "READY") {
+      broadcastLog(
+        `[PREP] ${hostname} READY | ${armedBet.name} | ${armedBet.side} | ${armedBet.odds}`,
+        "ok",
+      );
+    } else {
+      broadcastLog(
+        `[PREP] ${hostname} ${r.status} | ${armedBet.name} | expected ${armedBet.side} ${armedBet.odds}${r.matchedOdds ? ` | found ${r.matchedSide} ${r.matchedOdds}` : ""}`,
+        "info",
+      );
+    }
+  }
+}
+
+// ── EXEC: admin-only real click, with fresh revalidation ─────────────────────
+async function executeArmedBet(direction: "up" | "down"): Promise<void> {
+  const armedBet = currentArmedBet;
+  if (!armedBet) return; // no bet armed — nothing to do, existing handleSignal flow is unaffected
+
+  broadcastLog(
+    `[ADMIN] signal received (${direction}) — ArmedBet ${armedBet.name} | ${armedBet.side} | ${armedBet.odds}`,
+    "info",
+  );
+
+  // Idempotency guard: a duplicate/near-simultaneous signal_received event must
+  // not execute the same ArmedBet twice.
+  if (armedBet.executed) {
+    broadcastLog(`[EXEC] SKIP duplicate — ArmedBet ${armedBet.id} already executed`, "info");
+    return;
+  }
+  armedBet.executed = true;
+
+  const destinations = await getArmedBetDestinations();
+  const allTabs = await chrome.tabs.query({});
+
+  for (const dest of destinations) {
+    let hostname: string;
+    try {
+      hostname = new URL(dest.url).hostname;
+    } catch {
+      continue;
+    }
+    if (hostname === armedBet.parentDomain) continue;
+
+    const tab = findTabForHostname(allTabs, hostname);
+    if (!tab?.id) {
+      broadcastLog(`[EXEC] SKIP ${hostname} — no open tab`, "error");
+      continue;
+    }
+
+    broadcastLog(`[EXEC] validating ${hostname}`, "info");
+    const result = await chrome.scripting
+      .executeScript({
+        target: { tabId: tab.id },
+        world: "MAIN",
+        func: findMarketOddsTarget,
+        args: [armedBet.name, armedBet.side, armedBet.odds, false, true],
+      })
+      .catch(() => null);
+
+    const r = result?.[0]?.result as ExactMatchResult | undefined;
+
+    if (!r || r.status !== "READY" || r.x === undefined || r.y === undefined) {
+      if (r?.status === "ODDS_MISMATCH") {
+        broadcastLog(
+          `[EXEC] SKIP ODDS_CHANGED expected=${armedBet.odds} current=${r?.matchedOdds ?? "?"} on ${hostname}`,
+          "error",
+        );
+      } else {
+        broadcastLog(`[EXEC] SKIP ${r?.status ?? "NOT_FOUND"} on ${hostname}`, "error");
+      }
+      continue;
+    }
+
+    if (ARMED_BET_DRY_RUN) {
+      broadcastLog(
+        `[EXEC] WOULD_CLICK ${hostname} | ${r.matchedName} | ${r.matchedSide} | ${r.matchedOdds} (dry run — no real click sent)`,
+        "ok",
+      );
+      continue;
+    }
+
+    broadcastLog(
+      `[EXEC] clicking ${hostname} | ${r.matchedName} | ${r.matchedSide} | ${r.matchedOdds}`,
+      "ok",
+    );
+    await fireCdpClick(tab.id, { x: r.x, y: r.y });
+  }
+}
+
+// ── Native "1 Click Betting" adapter (structure only — not wired into EXEC yet) ─
+// Per-domain, explicit selectors only. No blind checkbox clicking. Add a real
+// entry here once the target site's checkbox HTML/selector is confirmed.
+const ONE_CLICK_CHECKBOX_SELECTORS: Record<string, string> = {
+  // 'vipking.site': '#exact-checkbox-selector-once-confirmed',
+};
+
+// Injected into MAIN world. Self-contained (no closures) since chrome.scripting
+// serializes only the function body — selector is passed in via args.
+async function ensureNativeOneClickInPage(
+  checkboxSelector: string,
+): Promise<{ found: boolean; wasEnabled: boolean; verified: boolean }> {
+  const el = document.querySelector(checkboxSelector) as HTMLInputElement | null;
+  if (!el) return { found: false, wasEnabled: false, verified: false };
+
+  const wasEnabled = el.checked === true;
+  if (!wasEnabled) {
+    el.click();
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  // Re-query — some sites re-render the control on toggle, invalidating the old node.
+  const after = document.querySelector(checkboxSelector) as HTMLInputElement | null;
+  const verified = after?.checked === true;
+  return { found: true, wasEnabled, verified };
+}
+
+// hostname → does the extension setting want 1-Click on for this site AND do we
+// have an adapter for it. Does not assume success from a sent click — only a
+// verified checked===true counts as enabled.
+async function ensureNativeOneClickEnabled(tabId: number, hostname: string): Promise<boolean> {
+  const selector = ONE_CLICK_CHECKBOX_SELECTORS[hostname];
+  if (!selector) {
+    broadcastLog(`[ONECLICK] ${hostname} no adapter configured — skipped`, "info");
+    return false;
+  }
+
+  const result = await chrome.scripting
+    .executeScript({
+      target: { tabId },
+      world: "MAIN",
+      func: ensureNativeOneClickInPage,
+      args: [selector],
+    })
+    .catch(() => null);
+
+  const r = result?.[0]?.result as
+    | { found: boolean; wasEnabled: boolean; verified: boolean }
+    | undefined;
+
+  if (!r || !r.found) {
+    broadcastLog(`[ONECLICK] ${hostname} control not found`, "error");
+    return false;
+  }
+  broadcastLog(`[ONECLICK] ${hostname} enabled=${r.verified} verified=${r.verified}`, r.verified ? "ok" : "error");
+  return r.verified;
+}
 
 // ── Copy-bet: schedule click+fill+bet injection into a tab ───────────────────
 
@@ -2227,6 +2542,25 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       msg.odds ?? "",
       msg.path,
     );
+  }
+  if (msg.type === "HOVER_ARMED") {
+    const name = (msg.name ?? "").trim();
+    const side = msg.side as "BACK" | "LAY";
+    const odds = msg.odds ?? "";
+    if (!name || (side !== "BACK" && side !== "LAY") || !odds) return;
+
+    const armedBet: ArmedBet = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      name,
+      side,
+      odds,
+      parentDomain: msg.parentDomain ?? "",
+      armedAt: Date.now(),
+      executed: false,
+    };
+    currentArmedBet = armedBet;
+    broadcastLog(`[ARMED] ${name} | ${side} | ${odds}`, "ok");
+    prepArmedBet(armedBet);
   }
   if (msg.type === "TEST_SIGNAL") {
     handleSignal(msg.direction as "up" | "down");

@@ -40,7 +40,7 @@
       "favicon": "./assets/favicon.png"
     },
     "extra": {
-      "serverUrl": "https://unityhub.thecode18.com",
+      "serverUrl": "http://192.168.0.102:9000",
       "eas": {
         "projectId": "83a735ec-bd27-4e8d-9ac0-d2b2140f726a"
       }

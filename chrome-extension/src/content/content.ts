@@ -9,6 +9,7 @@ interface ParseResult {
   name: string;
   side: 'BACK' | 'LAY';
   odds: string;
+  el: HTMLElement;
 }
 
 // ── Shared utilities ───────────────────────────────────────────────────────────
@@ -159,7 +160,7 @@ function tableParser(target: HTMLElement): ParseResult | null {
   const marketName = marketNameFromContainer(nameCell);
   if (!marketName) return null;
 
-  return { name: marketName, side: betType === 'yes' ? 'BACK' : 'LAY', odds: oddsValue };
+  return { name: marketName, side: betType === 'yes' ? 'BACK' : 'LAY', odds: oddsValue, el: cell };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -224,7 +225,7 @@ function divParser(target: HTMLElement): ParseResult | null {
   const marketName = marketNameFromContainer(container);
   if (!marketName) return null;
 
-  return { name: marketName, side: betType === 'yes' ? 'BACK' : 'LAY', odds: oddsValue };
+  return { name: marketName, side: betType === 'yes' ? 'BACK' : 'LAY', odds: oddsValue, el: button };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -252,4 +253,154 @@ document.addEventListener('click', (e) => {
     odds:  result.odds,
     path:  location.pathname + location.search + location.hash,
   }).catch(() => {});
+}, true);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// HOVER-ARM PROTOTYPE (parent site only) — experimental branch
+//
+// SAFETY: this block only ever sends a HOVER_ARMED message. It never calls
+// .click(), never dispatches mouse/pointer events, never touches chrome.debugger.
+// Real bet clicks are only ever produced by the existing admin-signal path in
+// the service worker, triggered separately from this file entirely.
+// ─────────────────────────────────────────────────────────────────────────────
+
+const HOVER_ARM_DELAY = 250;
+
+let isParentSite = false;
+let hoverTimer: ReturnType<typeof setTimeout> | null = null;
+let hoverEl: HTMLElement | null = null;
+let armedEl: HTMLElement | null = null;
+
+function computeIsParentSite(siteConfigs: unknown): boolean {
+  const configs = (siteConfigs as { url: string; parent?: boolean }[] | undefined) ?? [];
+  return configs.some((c) => {
+    if (!c.parent) return false;
+    try { return new URL(c.url).hostname === location.hostname; } catch { return false; }
+  });
+}
+
+chrome.storage.local.get('siteConfigs').then(({ siteConfigs }) => {
+  isParentSite = computeIsParentSite(siteConfigs);
+});
+
+// Keep isParentSite live if the popup toggles it while this page stays open.
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== 'local' || !changes.siteConfigs) return;
+  isParentSite = computeIsParentSite(changes.siteConfigs.newValue);
+  if (!isParentSite) {
+    // Parent designation was removed from this site — clear any live hover state.
+    if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; }
+    hoverEl = null;
+    clearArmedVisuals();
+  }
+});
+
+// ── Visual feedback: badge + highlight (extension-prefixed, isolated) ─────────
+
+const BADGE_ID = '__cext_hover_armed_badge';
+const HIGHLIGHT_CLASS = '__cext_hover_armed_el';
+
+function ensureBadgeStyles(): void {
+  if (document.getElementById('__cext_hover_armed_style')) return;
+  const style = document.createElement('style');
+  style.id = '__cext_hover_armed_style';
+  style.textContent = `
+    #${BADGE_ID} {
+      position: fixed;
+      bottom: 16px;
+      right: 16px;
+      z-index: 2147483647;
+      background: #111827;
+      color: #f0f4f8;
+      border: 1px solid #f5a623;
+      border-radius: 8px;
+      padding: 8px 12px;
+      font: 600 12px/1.4 -apple-system, system-ui, sans-serif;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+      pointer-events: none;
+    }
+    #${BADGE_ID} .__cext_label { color: #f5a623; font-size: 10px; letter-spacing: 0.5px; }
+    .${HIGHLIGHT_CLASS} {
+      outline: 2px solid #f5a623 !important;
+      outline-offset: -2px !important;
+    }
+  `;
+  document.documentElement.appendChild(style);
+}
+
+function showArmedBadge(name: string, side: string, odds: string): void {
+  ensureBadgeStyles();
+  let badge = document.getElementById(BADGE_ID);
+  if (!badge) {
+    badge = document.createElement('div');
+    badge.id = BADGE_ID;
+    document.documentElement.appendChild(badge);
+  }
+  badge.innerHTML = `<div class="__cext_label">ARMED</div>${name} | ${side} | ${odds}`;
+}
+
+function clearArmedVisuals(): void {
+  armedEl?.classList.remove(HIGHLIGHT_CLASS);
+  armedEl = null;
+  document.getElementById(BADGE_ID)?.remove();
+}
+
+// ── Dwell-timer hover detection (delegated pointerover, no continuous mousemove) ──
+
+document.addEventListener('pointerover', (e) => {
+  if (!isParentSite) return;
+  const target = e.target as HTMLElement;
+  const result = parse(target);
+
+  if (!result) {
+    if (hoverEl) {
+      console.log('[HOVER] CANCEL (moved off candidate)');
+      if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; }
+      hoverEl = null;
+    }
+    return;
+  }
+
+  // Same candidate element already being tracked — don't restart the timer
+  // on every bubbled pointerover from its children.
+  if (result.el === hoverEl) return;
+
+  if (hoverTimer) clearTimeout(hoverTimer);
+  hoverEl = result.el;
+  console.log(`[HOVER] ENTER ${result.name} | ${result.side} | ${result.odds}`);
+
+  const candidateEl = result.el;
+  hoverTimer = setTimeout(() => {
+    if (hoverEl !== candidateEl) return; // pointer already moved to a different candidate
+
+    const oddsNum = parseFloat(result.odds);
+    if (!result.name || (result.side !== 'BACK' && result.side !== 'LAY') || isNaN(oddsNum) || oddsNum < 1.01) {
+      console.log('[HOVER] CANCEL (invalid candidate on arm)');
+      return;
+    }
+
+    console.log(`[ARMED] ${result.name} | ${result.side} | ${result.odds}`);
+
+    armedEl?.classList.remove(HIGHLIGHT_CLASS);
+    armedEl = candidateEl;
+    armedEl.classList.add(HIGHLIGHT_CLASS);
+    showArmedBadge(result.name, result.side, result.odds);
+
+    chrome.runtime.sendMessage({
+      type: 'HOVER_ARMED',
+      name: result.name,
+      side: result.side,
+      odds: result.odds,
+      parentDomain: location.hostname,
+    }).catch(() => {});
+  }, HOVER_ARM_DELAY);
+}, true);
+
+document.addEventListener('pointerout', (e) => {
+  if (!isParentSite || !hoverEl) return;
+  const related = e.relatedTarget as HTMLElement | null;
+  if (related && hoverEl.contains(related)) return; // still inside the same candidate
+  console.log('[HOVER] CANCEL (pointer left candidate)');
+  if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; }
+  hoverEl = null;
 }, true);
