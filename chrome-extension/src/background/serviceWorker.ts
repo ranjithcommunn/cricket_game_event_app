@@ -1675,6 +1675,17 @@ async function prepArmedBet(armedBet: ArmedBet): Promise<void> {
       continue;
     }
 
+    // Enable native 1-Click Betting + select the configured stake preset, once
+    // per arm (not per-signal), only for destinations with the extension's
+    // oneClickEnabled setting on. A site is only READY when both are verified —
+    // no adapter configured for either one fails closed, never assumed safe.
+    let oneClickVerified = true;
+    let stakeVerified = true;
+    if (dest.oneClickEnabled) {
+      oneClickVerified = await ensureNativeOneClickEnabled(tab.id, hostname, true);
+      stakeVerified = await ensureNativeStakePreset(tab.id, hostname, dest.stake);
+    }
+
     const result = await chrome.scripting
       .executeScript({
         target: { tabId: tab.id },
@@ -1687,6 +1698,15 @@ async function prepArmedBet(armedBet: ArmedBet): Promise<void> {
     const r = result?.[0]?.result as ExactMatchResult | undefined;
     if (!r) {
       broadcastLog(`[PREP] ${hostname} NOT_FOUND | script failed`, "error");
+      continue;
+    }
+
+    if (dest.oneClickEnabled && !oneClickVerified) {
+      broadcastLog(`[PREP] ${hostname} ONECLICK_NOT_VERIFIED | ${armedBet.name}`, "error");
+      continue;
+    }
+    if (dest.oneClickEnabled && !stakeVerified) {
+      broadcastLog(`[PREP] ${hostname} STAKE_MISMATCH | ${armedBet.name} | expected stake ${dest.stake}`, "error");
       continue;
     }
 
@@ -1740,6 +1760,18 @@ async function executeArmedBet(direction: "up" | "down"): Promise<void> {
       continue;
     }
 
+    // Read-only re-check — EXEC never modifies the stake preset, only PREP does.
+    if (dest.oneClickEnabled) {
+      const stakeCheck = await verifyNativeStakePresetReadOnly(tab.id, hostname, dest.stake);
+      if (!stakeCheck.verified) {
+        broadcastLog(
+          `[EXEC] SKIP STAKE_MISMATCH expected=${dest.stake} current=${stakeCheck.current ?? "?"} on ${hostname}`,
+          "error",
+        );
+        continue;
+      }
+    }
+
     broadcastLog(`[EXEC] validating ${hostname}`, "info");
     const result = await chrome.scripting
       .executeScript({
@@ -1777,42 +1809,216 @@ async function executeArmedBet(direction: "up" | "down"): Promise<void> {
       "ok",
     );
     await fireCdpClick(tab.id, { x: r.x, y: r.y });
+
+    // Direct element click via the [data-cext] marker findMarketOddsTarget left on
+    // the matched element — same fallback scheduleCopyBetInjection already uses,
+    // needed because fixed-position overlays (e.g. the site's own floating
+    // "1 Click Betting" panel) can sit on top of the odds cell at those exact
+    // screen coordinates and silently intercept the CDP coordinate click.
+    await chrome.scripting
+      .executeScript({
+        target: { tabId: tab.id },
+        world: "MAIN",
+        func: () => {
+          const el = document.querySelector("[data-cext]") as HTMLElement | null;
+          if (!el) return;
+          el.removeAttribute("data-cext");
+          const w = window as any;
+          const tas = w.getAllAngularTestabilities?.();
+          if (tas?.length && tas[0]._ngZone?.run) {
+            tas[0]._ngZone.run(() => el.click());
+          } else if (w.jQuery) {
+            w.jQuery(el).trigger("click");
+          } else {
+            el.click();
+          }
+        },
+      })
+      .catch(() => {});
   }
 }
 
-// ── Native "1 Click Betting" adapter (structure only — not wired into EXEC yet) ─
-// Per-domain, explicit selectors only. No blind checkbox clicking. Add a real
-// entry here once the target site's checkbox HTML/selector is confirmed.
+// ── Native "1 Click Betting" adapter — not wired into EXEC/PREP yet ────────────
+// Per-domain, explicit selectors only. No blind/generic checkbox clicking.
 const ONE_CLICK_CHECKBOX_SELECTORS: Record<string, string> = {
-  // 'vipking.site': '#exact-checkbox-selector-once-confirmed',
+  // MUI checkbox — the input itself only carries an auto-generated JSS class
+  // (unstable across builds), so scoped to the stable, human-authored wrapper
+  // class instead: <div class="one-click-betting-text"><input type="checkbox">...
+  // Confirmed identical DOM on vipking.site and mahakal365.com (same platform/skin).
+  "www.vipking.site": ".one-click-betting-text input[type=\"checkbox\"]",
+  "www.mahakal365.com": ".one-click-betting-text input[type=\"checkbox\"]",
 };
 
 // Injected into MAIN world. Self-contained (no closures) since chrome.scripting
-// serializes only the function body — selector is passed in via args.
-async function ensureNativeOneClickInPage(
+// serializes only the function body — selector/shouldEnable passed via args.
+// Reads real state via the .checked DOM property, never assumes from text/markup.
+async function readAndMaybeEnableOneClickInPage(
   checkboxSelector: string,
-): Promise<{ found: boolean; wasEnabled: boolean; verified: boolean }> {
+  shouldEnable: boolean,
+): Promise<{ found: boolean; checkedBefore: boolean; checkedAfter: boolean; clicked: boolean }> {
   const el = document.querySelector(checkboxSelector) as HTMLInputElement | null;
-  if (!el) return { found: false, wasEnabled: false, verified: false };
+  if (!el) return { found: false, checkedBefore: false, checkedAfter: false, clicked: false };
 
-  const wasEnabled = el.checked === true;
-  if (!wasEnabled) {
+  const checkedBefore = el.checked === true;
+  let clicked = false;
+
+  if (shouldEnable && !checkedBefore) {
     el.click();
+    clicked = true;
     await new Promise((r) => setTimeout(r, 150));
   }
+
   // Re-query — some sites re-render the control on toggle, invalidating the old node.
   const after = document.querySelector(checkboxSelector) as HTMLInputElement | null;
-  const verified = after?.checked === true;
-  return { found: true, wasEnabled, verified };
+  const checkedAfter = after?.checked === true;
+
+  return { found: true, checkedBefore, checkedAfter, clicked };
 }
 
-// hostname → does the extension setting want 1-Click on for this site AND do we
-// have an adapter for it. Does not assume success from a sent click — only a
-// verified checked===true counts as enabled.
-async function ensureNativeOneClickEnabled(tabId: number, hostname: string): Promise<boolean> {
+// requested = the extension's per-site oneClickEnabled setting.
+// requested=false → report-only, the site's control is never touched.
+// requested=true  → enable only if currently off, then verify — never assumes
+// success just because a click was sent.
+async function ensureNativeOneClickEnabled(
+  tabId: number,
+  hostname: string,
+  requested: boolean,
+): Promise<boolean> {
   const selector = ONE_CLICK_CHECKBOX_SELECTORS[hostname];
   if (!selector) {
     broadcastLog(`[ONECLICK] ${hostname} no adapter configured — skipped`, "info");
+    return false;
+  }
+
+  broadcastLog(`[ONECLICK] ${hostname} locating native control`, "info");
+
+  const result = await chrome.scripting
+    .executeScript({
+      target: { tabId },
+      world: "MAIN",
+      func: readAndMaybeEnableOneClickInPage,
+      args: [selector, requested],
+    })
+    .catch(() => null);
+
+  const r = result?.[0]?.result as
+    | { found: boolean; checkedBefore: boolean; checkedAfter: boolean; clicked: boolean }
+    | undefined;
+
+  if (!r || !r.found) {
+    broadcastLog(`[ONECLICK] ${hostname} control not found`, "error");
+    return false;
+  }
+
+  broadcastLog(`[ONECLICK] current=${r.checkedBefore} requested=${requested}`, "info");
+
+  if (!requested) {
+    return r.checkedBefore; // report-only — site control never touched
+  }
+  if (r.checkedBefore) {
+    return true; // already ON — nothing to do
+  }
+
+  broadcastLog(`[ONECLICK] enabling...`, "info");
+  broadcastLog(`[ONECLICK] verified=${r.checkedAfter}`, r.checkedAfter ? "ok" : "error");
+  return r.checkedAfter;
+}
+
+// ── Native stake-preset adapter — per-domain, confirmed DOM only ──────────────
+// The site's native 1-Click mode bets whatever preset (100/500/1,000/5,000) is
+// currently selected on the page, independent of our own SiteConfig.stake.
+// Domains are NOT inferred from one another even when their UI looks identical —
+// each entry requires its own confirmed DOM capture.
+interface StakePresetAdapter {
+  itemSelector: string; // each preset's wrapper element
+  selectedClass: string; // class applied to the wrapper when that preset is active
+  valueSelector: string; // element (relative to wrapper) holding the numeric stake
+}
+
+const STAKE_PRESET_ADAPTERS: Record<string, StakePresetAdapter> = {
+  // Confirmed from mahakal365.com DOM: <div class="one-click-input-ctn">
+  //   <div class="selected"><input class="one-click-input" value="100"></div>
+  //   <div class=""><input class="one-click-input" value="500"></div> ...
+  "www.mahakal365.com": {
+    itemSelector: ".one-click-input-ctn > div",
+    selectedClass: "selected",
+    valueSelector: "input.one-click-input",
+  },
+  // "www.vipking.site": pending confirmed DOM
+  // "khelking.buzz": pending confirmed DOM
+};
+
+// Injected into MAIN world. Read-only — never clicks anything.
+function readSelectedStakePresetInPage(
+  itemSelector: string,
+  selectedClass: string,
+  valueSelector: string,
+): { controlFound: boolean; selected: number | null } {
+  const items = Array.from(document.querySelectorAll(itemSelector));
+  if (!items.length) return { controlFound: false, selected: null };
+
+  const selectedItem = items.find((el) => el.classList.contains(selectedClass));
+  if (!selectedItem) return { controlFound: true, selected: null };
+
+  const valueEl = selectedItem.querySelector(valueSelector) as HTMLInputElement | null;
+  if (!valueEl) return { controlFound: true, selected: null };
+
+  const num = parseFloat(valueEl.value.replace(/,/g, ""));
+  return { controlFound: true, selected: isNaN(num) ? null : num };
+}
+
+// Injected into MAIN world. PREP-only — clicks the preset matching targetStake
+// if it isn't already selected, then re-verifies. Never called from EXEC.
+async function selectStakePresetInPage(
+  itemSelector: string,
+  selectedClass: string,
+  valueSelector: string,
+  targetStake: number,
+): Promise<{ controlFound: boolean; before: number | null; after: number | null; clicked: boolean }> {
+  function readSelected(): number | null {
+    const items = Array.from(document.querySelectorAll(itemSelector));
+    const sel = items.find((el) => el.classList.contains(selectedClass));
+    if (!sel) return null;
+    const valueEl = sel.querySelector(valueSelector) as HTMLInputElement | null;
+    if (!valueEl) return null;
+    const num = parseFloat(valueEl.value.replace(/,/g, ""));
+    return isNaN(num) ? null : num;
+  }
+
+  const items = Array.from(document.querySelectorAll(itemSelector)) as HTMLElement[];
+  if (!items.length) return { controlFound: false, before: null, after: null, clicked: false };
+
+  const before = readSelected();
+  let clicked = false;
+
+  if (before !== targetStake) {
+    const targetItem = items.find((el) => {
+      const valueEl = el.querySelector(valueSelector) as HTMLInputElement | null;
+      if (!valueEl) return false;
+      const num = parseFloat(valueEl.value.replace(/,/g, ""));
+      return num === targetStake;
+    });
+    if (targetItem) {
+      targetItem.click();
+      clicked = true;
+      await new Promise((r) => setTimeout(r, 150));
+    }
+  }
+
+  const after = readSelected();
+  return { controlFound: true, before, after, clicked };
+}
+
+// PREP-only: select + verify the configured stake preset. Returns true only when
+// verified matching targetStake after the attempt (never assumes success).
+async function ensureNativeStakePreset(
+  tabId: number,
+  hostname: string,
+  targetStake: number,
+): Promise<boolean> {
+  const adapter = STAKE_PRESET_ADAPTERS[hostname];
+  if (!adapter) {
+    broadcastLog(`[STAKE] ${hostname} no adapter configured — cannot verify, blocking READY`, "error");
     return false;
   }
 
@@ -1820,21 +2026,52 @@ async function ensureNativeOneClickEnabled(tabId: number, hostname: string): Pro
     .executeScript({
       target: { tabId },
       world: "MAIN",
-      func: ensureNativeOneClickInPage,
-      args: [selector],
+      func: selectStakePresetInPage,
+      args: [adapter.itemSelector, adapter.selectedClass, adapter.valueSelector, targetStake],
     })
     .catch(() => null);
 
   const r = result?.[0]?.result as
-    | { found: boolean; wasEnabled: boolean; verified: boolean }
+    | { controlFound: boolean; before: number | null; after: number | null; clicked: boolean }
     | undefined;
 
-  if (!r || !r.found) {
-    broadcastLog(`[ONECLICK] ${hostname} control not found`, "error");
+  if (!r || !r.controlFound) {
+    broadcastLog(`[STAKE] ${hostname} preset control not found`, "error");
     return false;
   }
-  broadcastLog(`[ONECLICK] ${hostname} enabled=${r.verified} verified=${r.verified}`, r.verified ? "ok" : "error");
-  return r.verified;
+
+  broadcastLog(`[STAKE] ${hostname} current=${r.before ?? "?"} target=${targetStake}`, "info");
+  if (r.clicked) broadcastLog(`[STAKE] ${hostname} selecting ${targetStake}...`, "info");
+
+  const verified = r.after === targetStake;
+  broadcastLog(
+    `[STAKE] ${hostname} verified=${verified} (selected=${r.after ?? "?"})`,
+    verified ? "ok" : "error",
+  );
+  return verified;
+}
+
+// EXEC-only: read-only check, never clicks/modifies the preset.
+async function verifyNativeStakePresetReadOnly(
+  tabId: number,
+  hostname: string,
+  targetStake: number,
+): Promise<{ verified: boolean; current: number | null }> {
+  const adapter = STAKE_PRESET_ADAPTERS[hostname];
+  if (!adapter) return { verified: false, current: null };
+
+  const result = await chrome.scripting
+    .executeScript({
+      target: { tabId },
+      world: "MAIN",
+      func: readSelectedStakePresetInPage,
+      args: [adapter.itemSelector, adapter.selectedClass, adapter.valueSelector],
+    })
+    .catch(() => null);
+
+  const r = result?.[0]?.result as { controlFound: boolean; selected: number | null } | undefined;
+  if (!r || !r.controlFound) return { verified: false, current: null };
+  return { verified: r.selected === targetStake, current: r.selected };
 }
 
 // ── Copy-bet: schedule click+fill+bet injection into a tab ───────────────────
@@ -2433,19 +2670,29 @@ function broadcastStatus(connected: boolean) {
 
 const MAX_STORED_LOGS = 50;
 
+// Serialize all log writes on a single promise chain. Without this, concurrent
+// callers (e.g. two overlapping prepArmedBet runs from rapid re-hovering) can
+// each read chrome.storage.local's "logs" before the other's write lands,
+// silently dropping whichever entry loses the race — which is exactly what
+// was happening with some [PREP]/[EXEC] lines during the hover-one-click tests.
+let logWriteChain: Promise<void> = Promise.resolve();
+
 async function broadcastLog(
   text: string,
   kind: "info" | "ok" | "error" = "info",
-) {
+): Promise<void> {
   const entry = { text, kind, time: new Date().toLocaleTimeString() };
-  // Persist to storage so popup can read them even if it was closed
-  const { logs } = (await chrome.storage.local.get("logs")) as {
-    logs?: (typeof entry)[];
-  };
-  const updated = [entry, ...(logs ?? [])].slice(0, MAX_STORED_LOGS);
-  await chrome.storage.local.set({ logs: updated });
-  // Also push to popup if it's open
-  chrome.runtime.sendMessage({ type: "LOG", ...entry }).catch(() => {});
+  logWriteChain = logWriteChain.then(async () => {
+    // Persist to storage so popup can read them even if it was closed
+    const { logs } = (await chrome.storage.local.get("logs")) as {
+      logs?: (typeof entry)[];
+    };
+    const updated = [entry, ...(logs ?? [])].slice(0, MAX_STORED_LOGS);
+    await chrome.storage.local.set({ logs: updated });
+    // Also push to popup if it's open
+    chrome.runtime.sendMessage({ type: "LOG", ...entry }).catch(() => {});
+  });
+  return logWriteChain;
 }
 
 // ── Keep service worker alive via alarms ──────────────────────────────────────
