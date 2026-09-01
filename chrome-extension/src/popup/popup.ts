@@ -193,6 +193,8 @@ async function renderSiteList() {
       </div>
       <div class="site-actions">
         <button class="copy-btn ${site.copyEnabled ? 'copy-on' : ''}" data-index="${index}" title="Mirror bets to this site">⧉</button>
+        <button class="oneclick-btn ${site.oneClickEnabled ? 'oneclick-on' : ''}" data-index="${index}" title="Enable native 1-Click Betting on this site">1C</button>
+        <button class="parent-btn ${site.parent ? 'parent-on' : ''}" data-index="${index}" title="Set as hover-arm parent site (prototype)">P</button>
         <div class="stake-box">
           <span class="stake-prefix">₹</span>
           <input type="number" class="stake-inp" data-index="${index}" value="${site.stake}" min="1" />
@@ -261,6 +263,33 @@ async function renderSiteList() {
       const auth = await getAuth();
       const id = urlIdMap[merged[idx].url];
       if (auth && id) saveUrlPrefs(auth.token, id, { copyEnabled: merged[idx].copyEnabled });
+    });
+  });
+
+  list.querySelectorAll<HTMLButtonElement>('.oneclick-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const idx = Number(btn.dataset.index);
+      merged[idx].oneClickEnabled = !merged[idx].oneClickEnabled;
+      btn.classList.toggle('oneclick-on', merged[idx].oneClickEnabled);
+      await saveSiteConfigs(merged);
+      const host = (() => { try { return new URL(merged[idx].url).hostname; } catch { return merged[idx].url; } })();
+      await popupLog(`1-Click Betting ${merged[idx].oneClickEnabled ? 'enabled' : 'disabled'}: ${host}`, 'info');
+    });
+  });
+
+  // Only one parent site at a time — selecting a new one clears the previous.
+  list.querySelectorAll<HTMLButtonElement>('.parent-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const idx = Number(btn.dataset.index);
+      const makingParent = !merged[idx].parent;
+      merged.forEach((s, i) => { s.parent = i === idx && makingParent; });
+      await saveSiteConfigs(merged);
+      list.querySelectorAll<HTMLButtonElement>('.parent-btn').forEach((b, i) => {
+        b.classList.toggle('parent-on', merged[i].parent === true);
+      });
+      const host = (() => { try { return new URL(merged[idx].url).hostname; } catch { return merged[idx].url; } })();
+      await popupLog(makingParent ? `Parent site set: ${host}` : `Parent site cleared: ${host}`, 'info');
+      chrome.runtime.sendMessage({ type: 'PARENT_SITE_CHANGED' }).catch(() => {});
     });
   });
 

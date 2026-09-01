@@ -13,6 +13,8 @@ export interface SiteConfig {
   stake: number;
   active: boolean;
   copyEnabled?: boolean; // mirror bets to this site when another same-type site places a bet
+  oneClickEnabled?: boolean; // enable site's native 1-Click Betting before admin-signal execution
+  parent?: boolean; // hover-arm source site for the hover-one-click prototype (only one at a time)
 }
 
 export interface UserSettings {

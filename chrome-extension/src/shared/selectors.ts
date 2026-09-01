@@ -290,3 +290,19 @@ export function profileForType(urlType: string, selectorKeys: Record<string, str
   const key = selectorKeys[urlType] ?? selectorKeys['allPanel'] ?? 'gameball';
   return SELECTOR_PROFILES[key] ?? SELECTOR_PROFILES['gameball'];
 }
+
+// ── Native "1 Click Betting" checkbox selectors — hover-one-click prototype ────
+// Shared between content.ts (watches the PARENT site's own checkbox) and
+// serviceWorker.ts (enables/reads DESTINATION sites' checkboxes) so both use the
+// exact same domain-specific selector. Per-domain, explicit only — never inferred
+// from another domain even when the UI looks identical.
+export const ONE_CLICK_CHECKBOX_SELECTORS: Record<string, string> = {
+  // MUI checkbox — the input itself only carries an auto-generated JSS class
+  // (unstable across builds), so scoped to the stable, human-authored wrapper
+  // class instead: <div class="one-click-betting-text"><input type="checkbox">...
+  // Confirmed identical DOM on vipking.site and mahakal365.com (same platform/skin).
+  "www.vipking.site": '.one-click-betting-text input[type="checkbox"]',
+  "www.mahakal365.com": '.one-click-betting-text input[type="checkbox"]',
+  // Confirmed identical DOM on khelking.buzz too.
+  "khelking.buzz": '.one-click-betting-text input[type="checkbox"]',
+};
