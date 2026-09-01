@@ -1,3 +1,5 @@
+import { ONE_CLICK_CHECKBOX_SELECTORS } from '../shared/selectors';
+
 // Keep service worker alive
 const port = chrome.runtime.connect({ name: 'keepAlive' });
 setInterval(() => port.postMessage({ type: 'KEEPALIVE' }), 20000);
@@ -281,6 +283,7 @@ function computeIsParentSite(siteConfigs: unknown): boolean {
 
 chrome.storage.local.get('siteConfigs').then(({ siteConfigs }) => {
   isParentSite = computeIsParentSite(siteConfigs);
+  if (isParentSite) setupParentOneClickWatcher();
 });
 
 // Keep isParentSite live if the popup toggles it while this page stays open.
@@ -292,8 +295,65 @@ chrome.storage.onChanged.addListener((changes, area) => {
     if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; }
     hoverEl = null;
     clearArmedVisuals();
+  } else {
+    setupParentOneClickWatcher();
   }
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PARENT NATIVE 1-CLICK WATCHER
+//
+// The parent site's own "1 Click Betting" checkbox is the authoritative trigger
+// for syncing native 1-click to destinations — not hover, not the popup toggle.
+// This watches ONLY the parent's own checkbox and only ever reports its state;
+// it never clicks/modifies it (that would be indistinguishable from a real user
+// action and this file has no business touching the parent's own control).
+// ─────────────────────────────────────────────────────────────────────────────
+
+let parentOneClickWatcherStarted = false;
+let lastKnownParentOneClickState = false;
+let parentOneClickObserver: MutationObserver | null = null;
+
+function setupParentOneClickWatcher(): void {
+  if (parentOneClickWatcherStarted) return; // idempotent — never attach twice
+  const selector = ONE_CLICK_CHECKBOX_SELECTORS[location.hostname];
+  if (!selector) return; // no confirmed adapter for this domain — do nothing
+
+  parentOneClickWatcherStarted = true;
+
+  function checkAndReport(): void {
+    const el = document.querySelector(selector) as HTMLInputElement | null;
+    const checked = el?.checked === true;
+    if (checked === lastKnownParentOneClickState) return;
+    lastKnownParentOneClickState = checked;
+    console.log(`[ONECLICK][PARENT] ${location.hostname} changed=${checked}`);
+    chrome.runtime.sendMessage({
+      type: 'PARENT_ONECLICK_CHANGED',
+      enabled: checked,
+    }).catch(() => {});
+  }
+
+  // Native 'change' event — fires reliably on direct user clicks of the checkbox.
+  document.addEventListener('change', (e) => {
+    const target = e.target as HTMLElement;
+    if (target.matches?.(selector)) checkAndReport();
+  }, true);
+
+  // MutationObserver fallback — catches React/MUI re-rendering the checkbox node
+  // (which would silently drop the native listener above) without polling.
+  const container =
+    (document.querySelector(selector) as HTMLElement | null)?.closest('.one-click-betting-container') ??
+    document.body;
+  parentOneClickObserver = new MutationObserver(() => checkAndReport());
+  parentOneClickObserver.observe(container, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['class', 'checked'],
+  });
+
+  checkAndReport(); // establish/report baseline — if already checked, sync should still happen
+}
 
 // ── Visual feedback: badge + highlight (extension-prefixed, isolated) ─────────
 

@@ -6,10 +6,11 @@ import {
   profileForType,
   DEFAULT_SETTINGS,
   buildSiteMarketUrl,
+  ONE_CLICK_CHECKBOX_SELECTORS,
 } from "../shared/selectors";
 import { UserSettings } from "../shared/types";
 
-const SERVER_URL = "http://192.168.0.102:9000";
+const SERVER_URL = "https://unityhub.thecode18.com";
 const API_URL = `${SERVER_URL}/api`;
 
 // Domains auto-classified as skyPanel regardless of stored urlType
@@ -65,15 +66,23 @@ function connectSocket(auth: AuthState) {
 
   socket.on("signal_received", async (data: { signal: "up" | "down" }) => {
     broadcastLog(`Signal: ${data.signal.toUpperCase()}`, "info");
-    // Hover-one-click prototype and the existing direct-fill admin flow are
-    // mutually exclusive per signal — an unexecuted ArmedBet takes over the
-    // signal entirely so the same admin trigger can never fire both paths
-    // (which would place two real bets on the same site).
-    if (currentArmedBet && !currentArmedBet.executed) {
-      await executeArmedBet(data.signal);
-    } else {
-      await handleSignal(data.signal);
+
+    // Once a parent site is designated, the whole account is in hover-one-click
+    // mode — destinations no longer have a Place Bet button once native 1-click
+    // is engaged, so the legacy fill-stake-and-find-button flow can never work
+    // and must never run, regardless of ArmedBet state. Missing/expired ArmedBet
+    // means the signal is simply skipped, never silently downgraded to legacy.
+    if (await isOneClickHoverModeActive()) {
+      if (currentArmedBet && !currentArmedBet.executed) {
+        await executeArmedBet(data.signal);
+      } else {
+        broadcastLog("[ADMIN] SKIP — no ArmedBet armed", "error");
+      }
+      return;
     }
+
+    // Legacy mode only — no parent designated, hover-one-click was never engaged.
+    await handleSignal(data.signal);
   });
 
   socket.on("connect_error", async (err) => {
@@ -1615,9 +1624,11 @@ interface ArmedBet {
 let currentArmedBet: ArmedBet | null = null;
 
 // SAFETY: while true, EXEC revalidates and logs WOULD_CLICK but never fires the
-// real click. Flip to false only after the dry-run flow has been verified clean
-// (ARMED → PREP READY → admin signal → EXEC WOULD_CLICK, no real bet placed).
-const ARMED_BET_DRY_RUN = true;
+// real click. Flipped to false for a live test across all three confirmed
+// sites (khelking.buzz parent-as-destination, mahakal365.com, vipking.site) —
+// dry run just passed clean on all three, including a correct ODDS_MISMATCH
+// catch on stale odds.
+const ARMED_BET_DRY_RUN = false;
 
 type ExactMatchResult = {
   status: "READY" | "NOT_FOUND" | "SIDE_MISMATCH" | "ODDS_MISMATCH";
@@ -1627,6 +1638,16 @@ type ExactMatchResult = {
   x?: number;
   y?: number;
 };
+
+// True whenever any site is designated as the hover-one-click parent — the
+// signal that the legacy fill-stake-and-find-Place-Bet-button flow must never
+// run, since native 1-click mode has no Place Bet button to find once engaged.
+async function isOneClickHoverModeActive(): Promise<boolean> {
+  const { siteConfigs } = (await chrome.storage.local.get("siteConfigs")) as {
+    siteConfigs?: SiteConfig[];
+  };
+  return (siteConfigs ?? []).some((s) => s.parent === true);
+}
 
 // Destinations for this prototype reuse the exact same site set as copy-bet
 // (active + copyEnabled) — no new site-selection concept introduced.
@@ -1667,7 +1688,8 @@ async function prepArmedBet(armedBet: ArmedBet): Promise<void> {
     } catch {
       continue;
     }
-    if (hostname === armedBet.parentDomain) continue; // never prep against the parent itself
+    // The parent is now also treated as a destination — it places its own bet
+    // too, using its own SiteConfig, same as any other active+copy site.
 
     const tab = findTabForHostname(allTabs, hostname);
     if (!tab?.id) {
@@ -1675,15 +1697,14 @@ async function prepArmedBet(armedBet: ArmedBet): Promise<void> {
       continue;
     }
 
-    // Enable native 1-Click Betting + select the configured stake preset, once
-    // per arm (not per-signal), only for destinations with the extension's
-    // oneClickEnabled setting on. A site is only READY when both are verified —
-    // no adapter configured for either one fails closed, never assumed safe.
+    // PREP never enables/selects anything anymore — that happens once, up front,
+    // via the parent-checkbox-triggered sync (syncOneClickToDestinations). Here
+    // we only READ current state and fail closed if it isn't already correct.
     let oneClickVerified = true;
     let stakeVerified = true;
     if (dest.oneClickEnabled) {
-      oneClickVerified = await ensureNativeOneClickEnabled(tab.id, hostname, true);
-      stakeVerified = await ensureNativeStakePreset(tab.id, hostname, dest.stake);
+      oneClickVerified = await ensureNativeOneClickEnabled(tab.id, hostname, false);
+      stakeVerified = (await verifyNativeStakePresetReadOnly(tab.id, hostname, dest.stake)).verified;
     }
 
     const result = await chrome.scripting
@@ -1702,7 +1723,7 @@ async function prepArmedBet(armedBet: ArmedBet): Promise<void> {
     }
 
     if (dest.oneClickEnabled && !oneClickVerified) {
-      broadcastLog(`[PREP] ${hostname} ONECLICK_NOT_VERIFIED | ${armedBet.name}`, "error");
+      broadcastLog(`[PREP] ${hostname} ONECLICK_NOT_READY | ${armedBet.name}`, "error");
       continue;
     }
     if (dest.oneClickEnabled && !stakeVerified) {
@@ -1752,7 +1773,7 @@ async function executeArmedBet(direction: "up" | "down"): Promise<void> {
     } catch {
       continue;
     }
-    if (hostname === armedBet.parentDomain) continue;
+    // The parent is now also treated as a destination — see prepArmedBet.
 
     const tab = findTabForHostname(allTabs, hostname);
     if (!tab?.id) {
@@ -1760,8 +1781,16 @@ async function executeArmedBet(direction: "up" | "down"): Promise<void> {
       continue;
     }
 
-    // Read-only re-check — EXEC never modifies the stake preset, only PREP does.
+    // Read-only re-checks — EXEC never enables/modifies anything, only reads.
+    // Sync (parent-checkbox-triggered) and PREP already established these should
+    // already be correct; this is the final safety re-confirmation before a real click.
     if (dest.oneClickEnabled) {
+      const oneClickOk = await ensureNativeOneClickEnabled(tab.id, hostname, false);
+      if (!oneClickOk) {
+        broadcastLog(`[EXEC] SKIP ONECLICK_NOT_READY on ${hostname}`, "error");
+        continue;
+      }
+
       const stakeCheck = await verifyNativeStakePresetReadOnly(tab.id, hostname, dest.stake);
       if (!stakeCheck.verified) {
         broadcastLog(
@@ -1808,6 +1837,16 @@ async function executeArmedBet(direction: "up" | "down"): Promise<void> {
       `[EXEC] clicking ${hostname} | ${r.matchedName} | ${r.matchedSide} | ${r.matchedOdds}`,
       "ok",
     );
+
+    // Mark this tab's clicks as in-flight BEFORE clicking — the old copy-bet
+    // source-click-watcher (content.ts, still active on every page) can't tell
+    // our own dispatched click apart from a real user click, and would otherwise
+    // mirror it into an unrelated, unintended copy-bet staging on every other
+    // active+copy site. Same guard handleSignal's own click step already uses.
+    const tabId = tab.id;
+    copyBetInFlight.add(tabId);
+    setTimeout(() => copyBetInFlight.delete(tabId), 15000);
+
     await fireCdpClick(tab.id, { x: r.x, y: r.y });
 
     // Direct element click via the [data-cext] marker findMarketOddsTarget left on
@@ -1838,16 +1877,10 @@ async function executeArmedBet(direction: "up" | "down"): Promise<void> {
   }
 }
 
-// ── Native "1 Click Betting" adapter — not wired into EXEC/PREP yet ────────────
-// Per-domain, explicit selectors only. No blind/generic checkbox clicking.
-const ONE_CLICK_CHECKBOX_SELECTORS: Record<string, string> = {
-  // MUI checkbox — the input itself only carries an auto-generated JSS class
-  // (unstable across builds), so scoped to the stable, human-authored wrapper
-  // class instead: <div class="one-click-betting-text"><input type="checkbox">...
-  // Confirmed identical DOM on vipking.site and mahakal365.com (same platform/skin).
-  "www.vipking.site": ".one-click-betting-text input[type=\"checkbox\"]",
-  "www.mahakal365.com": ".one-click-betting-text input[type=\"checkbox\"]",
-};
+// ── Native "1 Click Betting" adapter ────────────────────────────────────────
+// ONE_CLICK_CHECKBOX_SELECTORS now lives in shared/selectors.ts (imported above)
+// so content.ts's parent-checkbox watcher and this file's destination sync use
+// the exact same domain-specific selectors.
 
 // Injected into MAIN world. Self-contained (no closures) since chrome.scripting
 // serializes only the function body — selector/shouldEnable passed via args.
@@ -1944,8 +1977,18 @@ const STAKE_PRESET_ADAPTERS: Record<string, StakePresetAdapter> = {
     selectedClass: "selected",
     valueSelector: "input.one-click-input",
   },
-  // "www.vipking.site": pending confirmed DOM
-  // "khelking.buzz": pending confirmed DOM
+  // Confirmed identical DOM on khelking.buzz too.
+  "khelking.buzz": {
+    itemSelector: ".one-click-input-ctn > div",
+    selectedClass: "selected",
+    valueSelector: "input.one-click-input",
+  },
+  // Confirmed identical DOM on www.vipking.site too.
+  "www.vipking.site": {
+    itemSelector: ".one-click-input-ctn > div",
+    selectedClass: "selected",
+    valueSelector: "input.one-click-input",
+  },
 };
 
 // Injected into MAIN world. Read-only — never clicks anything.
@@ -2072,6 +2115,40 @@ async function verifyNativeStakePresetReadOnly(
   const r = result?.[0]?.result as { controlFound: boolean; selected: number | null } | undefined;
   if (!r || !r.controlFound) return { verified: false, current: null };
   return { verified: r.selected === targetStake, current: r.selected };
+}
+
+// ── Sync: parent-checkbox-triggered — the ONLY place that enables/selects ─────
+// anything on destinations. Runs once when the parent's own native "1 Click
+// Betting" checkbox is confirmed ON — completely independent of hover/ArmedBet.
+// PREP and EXEC downstream only ever read-verify what this already set up.
+async function syncOneClickToDestinations(parentHostname: string): Promise<void> {
+  const destinations = (await getArmedBetDestinations()).filter((d) => d.oneClickEnabled);
+  if (!destinations.length) return;
+
+  const allTabs = await chrome.tabs.query({});
+
+  for (const dest of destinations) {
+    let hostname: string;
+    try {
+      hostname = new URL(dest.url).hostname;
+    } catch {
+      continue;
+    }
+    if (hostname === parentHostname) continue; // never sync the parent itself
+
+    const tab = findTabForHostname(allTabs, hostname);
+    if (!tab?.id) {
+      broadcastLog(`[ONECLICK][SYNC] ${hostname} skipped — no open tab`, "error");
+      continue;
+    }
+
+    broadcastLog(`[ONECLICK][SYNC] ${hostname} enabling`, "info");
+    const enabled = await ensureNativeOneClickEnabled(tab.id, hostname, true);
+    broadcastLog(`[ONECLICK][SYNC] ${hostname} verified=${enabled}`, enabled ? "ok" : "error");
+
+    const stakeVerified = await ensureNativeStakePreset(tab.id, hostname, dest.stake);
+    broadcastLog(`[STAKE][SYNC] ${hostname} verified=${stakeVerified}`, stakeVerified ? "ok" : "error");
+  }
 }
 
 // ── Copy-bet: schedule click+fill+bet injection into a tab ───────────────────
@@ -2808,6 +2885,19 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     currentArmedBet = armedBet;
     broadcastLog(`[ARMED] ${name} | ${side} | ${odds}`, "ok");
     prepArmedBet(armedBet);
+  }
+  if (msg.type === "PARENT_ONECLICK_CHANGED" && sender.tab?.url) {
+    const hostname = (() => {
+      try {
+        return new URL(sender.tab!.url!).hostname;
+      } catch {
+        return "";
+      }
+    })();
+    broadcastLog(`[ONECLICK][PARENT] ${hostname} changed=${msg.enabled}`, "info");
+    if (msg.enabled && hostname) {
+      syncOneClickToDestinations(hostname);
+    }
   }
   if (msg.type === "TEST_SIGNAL") {
     handleSignal(msg.direction as "up" | "down");

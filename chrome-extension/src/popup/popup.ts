@@ -2,7 +2,7 @@ import { AuthState, SiteConfig, UserSettings } from '../shared/types';
 import { DEFAULT_SETTINGS } from '../shared/selectors';
 import './popup.css';
 
-const SERVER_URL = 'http://192.168.0.102:9000';
+const SERVER_URL = 'https://unityhub.thecode18.com';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
