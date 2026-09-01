@@ -397,6 +397,46 @@ body {
 .copy-btn:hover { border-color: var(--gold); color: var(--gold); }
 .copy-btn.copy-on { background: var(--gold-bg); border-color: var(--gold); color: var(--gold); }
 
+.oneclick-btn {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  color: var(--text3);
+  font-size: 10px;
+  font-weight: 700;
+  width: 24px;
+  height: 24px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s;
+  flex-shrink: 0;
+  padding: 0;
+}
+.oneclick-btn:hover { border-color: var(--green); color: var(--green); }
+.oneclick-btn.oneclick-on { background: var(--green-bg); border-color: var(--green); color: var(--green); }
+
+.parent-btn {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  color: var(--text3);
+  font-size: 10px;
+  font-weight: 700;
+  width: 24px;
+  height: 24px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s;
+  flex-shrink: 0;
+  padding: 0;
+}
+.parent-btn:hover { border-color: var(--gold); color: var(--gold); }
+.parent-btn.parent-on { background: var(--gold-bg); border-color: var(--gold); color: var(--gold); }
+
 /* ── Stake input ───────────────────────────────────────────── */
 
 .stake-box {
