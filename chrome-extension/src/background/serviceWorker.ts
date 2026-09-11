@@ -723,7 +723,15 @@ async function findPlaceBetPosition(
           }
         }
         for (const sel of btnSels) {
-          const ms = document.querySelectorAll(sel);
+          // "text:Exact Label" is a last-resort fallback for buttons with no
+          // usable class/id (e.g. plain Tailwind utility classes) — matched by
+          // exact visible text instead of a CSS selector. Only ever reached
+          // when no earlier CSS selector found a visible match.
+          const ms = sel.startsWith("text:")
+            ? Array.from(document.querySelectorAll("button")).filter(
+                (b) => (b.textContent ?? "").trim() === sel.slice(5),
+              )
+            : Array.from(document.querySelectorAll(sel));
           for (let i = 0; i < ms.length; i++) {
             if (!isVisible(ms[i])) continue;
             const btn = ms[i] as HTMLButtonElement;
@@ -1624,11 +1632,11 @@ interface ArmedBet {
 let currentArmedBet: ArmedBet | null = null;
 
 // SAFETY: while true, EXEC revalidates and logs WOULD_CLICK but never fires the
-// real click. Flipped to false for a live test across all three confirmed
-// sites (khelking.buzz parent-as-destination, mahakal365.com, vipking.site) —
-// dry run just passed clean on all three, including a correct ODDS_MISMATCH
-// catch on stale odds.
-const ARMED_BET_DRY_RUN = false;
+// real click. Reverted to true — three brand-new, never-tested sites just
+// added (strikerate365.com, cric365online.com, mgm91.net). Needs a clean
+// dry-run pass on these before any real click. khelking/vipking/mahakal365
+// were already proven live previously.
+const ARMED_BET_DRY_RUN = true;
 
 type ExactMatchResult = {
   status: "READY" | "NOT_FOUND" | "SIDE_MISMATCH" | "ODDS_MISMATCH";

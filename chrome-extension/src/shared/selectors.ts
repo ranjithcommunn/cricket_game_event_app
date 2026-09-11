@@ -96,6 +96,15 @@ const COMMON_BUTTON_SELECTORS = [
   '.bet-input-container button.btn-success',
   // jeetoyaaro.com — Place Bet has class "placebg"; Cancel has "cancelbg"
   'button.placebg',
+  // cric365online.com — Place Bet has class "bs-btn-place"; id is dynamic
+  // (tied to marketId) so not usable, but the class is stable. Cancel has "bs-btn-cancel".
+  'button.bs-btn-place',
+  // Last-resort fallback: buttons with no usable class/id at all (only plain
+  // Tailwind utility classes), matched by exact visible text instead — see
+  // findPlaceBetPosition's "text:" handling. Keep at the end of this array so
+  // it never wins over a real, site-specific selector above.
+  // strikerate365.com — Place Bet button has zero semantic classes.
+  'text:Place Bet',
 ];
 
 export const UP_BUTTON_SELECTORS = [
@@ -256,6 +265,19 @@ export const SITE_URL_REGISTRY: Array<{
     // bsf111.com — query-param routing: /user/match?match_id={eventId}
     match: h => h === 'bsf111.com' || h.endsWith('.bsf111.com'),
     buildUrl: (origin, _h, eventId) => `${origin}/user/match?match_id=${eventId}`,
+  },
+  {
+    // cric365online.com — path-based routing: /match/{eventId}, no sportId segment
+    match: h => h === 'cric365online.com' || h.endsWith('.cric365online.com'),
+    buildUrl: (origin, _h, eventId) => `${origin}/match/${eventId}`,
+  },
+  {
+    // strikerate365.com — path-based routing: /match/{sportId}/live/{eventId}
+    match: h => h === 'strikerate365.com' || h.endsWith('.strikerate365.com'),
+    buildUrl: (origin, _h, eventId, sourcePath) => {
+      const sportId = sourcePath.match(/\/match\/(\d+)\//)?.[1] ?? '4';
+      return `${origin}/match/${sportId}/live/${eventId}`;
+    },
   },
   {
     // Default: Angular hash routing — works for allPanel, world777, newWorld,
