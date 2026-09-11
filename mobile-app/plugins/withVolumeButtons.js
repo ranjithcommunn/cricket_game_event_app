@@ -1,4 +1,4 @@
-const { withMainActivity } = require('@expo/config-plugins');
+const { withMainActivity } = require('expo/config-plugins');
 
 const MARKER = '// withVolumeButtons: dispatchKeyEvent override';
 
@@ -43,7 +43,7 @@ const withVolumeButtons = (config) => {
 
     for (const importLine of IMPORTS) {
       if (!contents.includes(importLine)) {
-        contents = contents.replace(/package .*\n/, (match) => `${match}\n${importLine}`);
+        contents = contents.replace(/package .*\n/, (match) => `${match}${importLine}\n`);
       }
     }
 

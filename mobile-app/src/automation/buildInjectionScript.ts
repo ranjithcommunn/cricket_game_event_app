@@ -24,6 +24,24 @@ const POLL_HELPERS = `
     return true;
   }
 
+  // Some sites (confirmed: strikerate365.com's Place Bet button) have zero
+  // usable class/id — every button on the page shares the same bare markup.
+  // A 'text:Exact Label' entry matches by exact trimmed visible text instead
+  // of CSS, scanning <button> elements only. Falls back to a normal
+  // querySelectorAll for every other selector.
+  function matchesFor(sel) {
+    if (sel.indexOf('text:') === 0) {
+      var want = sel.slice(5);
+      var all = document.querySelectorAll('button');
+      var out = [];
+      for (var k = 0; k < all.length; k++) {
+        if ((all[k].textContent || '').trim() === want) out.push(all[k]);
+      }
+      return out;
+    }
+    return document.querySelectorAll(sel);
+  }
+
   function queryFirstMatch(selectors) {
     // Some sites render duplicate desktop/mobile copies of the same bet
     // slip simultaneously (one hidden via CSS depending on viewport) —
@@ -34,7 +52,7 @@ const POLL_HELPERS = `
     // visible exists yet (e.g. still animating in).
     var fallback = null;
     for (var i = 0; i < selectors.length; i++) {
-      var matches = document.querySelectorAll(selectors[i]);
+      var matches = matchesFor(selectors[i]);
       for (var j = 0; j < matches.length; j++) {
         if (isVisible(matches[j])) return matches[j];
         if (!fallback) fallback = matches[j];

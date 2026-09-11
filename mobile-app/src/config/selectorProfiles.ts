@@ -301,6 +301,14 @@ export const SELECTOR_PROFILE_REGISTRY: Record<string, SelectorProfile> = {
     // only safe discriminator. The Place Bet button carries the plain
     // 'place-bet' class (different from eaglebook's 'place-bet-btn' and
     // star111's 'btn-place-bet').
+    // '.custom-btn input[type="number"]' = confirmed real selector on
+    // mgm91.net's Bookmaker/Fancy bet slip (Angular app). The Custom stake
+    // box starts pre-filled with placeholder/value "Custom" until tapped and
+    // also carries 'pbautofocus' like several other sites above, but scoping
+    // via the wrapping '.custom-btn' div (its own unambiguous structural
+    // parent, confirmed via DevTools) is used as the primary match and
+    // placed before the bare 'input[pbautofocus]' fallback in case mgm91's
+    // adjacent Rate/Odds field ever carries the same directive.
     amountSelectors: [
       '#stake-input',
       'input[placeholder="Enter amount"]',
@@ -313,6 +321,7 @@ export const SELECTOR_PROFILE_REGISTRY: Record<string, SelectorProfile> = {
       'input.betStack-inputInp:not([disabled])',
       '.bet-table input.form-control:not([readonly])',
       'span#stake',
+      '.custom-btn input[type="number"]',
       'input[pbautofocus]',
       'input[formcontrolname="stake"]',
       '.justify-between.mx-2.gap-2 > input',
@@ -395,6 +404,12 @@ export const SELECTOR_PROFILE_REGISTRY: Record<string, SelectorProfile> = {
       // jeetoyaaro.com — Place Bet has class "placebg"; Cancel has "cancelbg"
       'button.placebg',
       'button[type="submit"]',
+      // strikerate365.com — Place Bet button has zero semantic classes/id
+      // (confirmed real DOM); matched by exact visible text instead via the
+      // 'text:' prefix convention (see queryFirstMatch in
+      // buildInjectionScript.ts). Kept last so it never wins over a real
+      // site-specific selector above.
+      'text:Place Bet',
     ],
     downButtonSelectors: [
       '.bet-down-btn',
@@ -437,6 +452,12 @@ export const SELECTOR_PROFILE_REGISTRY: Record<string, SelectorProfile> = {
       // tigerbet24.com
       '.bet-input-container button.btn-success',
       'button[type="submit"]',
+      // strikerate365.com — Place Bet button has zero semantic classes/id
+      // (confirmed real DOM); matched by exact visible text instead via the
+      // 'text:' prefix convention (see queryFirstMatch in
+      // buildInjectionScript.ts). Kept last so it never wins over a real
+      // site-specific selector above.
+      'text:Place Bet',
     ],
     confirmButtonSelectors: ['a[ng-click="modalOptions.ok()"]'],
     amountDisplaySelectors: ['.betslip_stake'],

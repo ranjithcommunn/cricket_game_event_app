@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { StyleSheet } from 'react-native';
 import { WebView, WebViewMessageEvent } from 'react-native-webview';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -45,6 +45,13 @@ const SERVICE_WORKER_POLYFILL = `
 // so our automation's .click() passes the check without needing a native
 // MotionEvent. Object.defineProperty on the event *instance* shadows the
 // non-configurable prototype getter safely in Chromium / Android WebView.
+//
+// Only injected for the specific hostnames below (see NEEDS_TRUSTED_CLICK_PATCH)
+// — NOT applied globally. Overwriting EventTarget.prototype.addEventListener
+// is a classic bot-detection tripwire (anti-bot scripts routinely check
+// whether core prototypes have been tampered with), and cric365online.com's
+// Cloudflare Turnstile login check was suspected to be failing because of
+// exactly this, applied to every site regardless of whether it needed it.
 const TRUSTED_CLICK_PATCH = `
 (function () {
   var _ael = EventTarget.prototype.addEventListener;
@@ -66,14 +73,77 @@ const TRUSTED_CLICK_PATCH = `
 })();
 `;
 
+// Some skin sites (confirmed: mgm91.net) don't render their own bet slip
+// at all — they embed the ENTIRE sportsbook UI (odds, stake input, Place
+// Bet) inside a full-size cross-origin <iframe> from a third-party
+// white-label provider (confirmed: betsstudio.powerplay247.com, loaded via
+// an iframe named "auth" that actually fills the whole page, not a small
+// hidden SSO frame). A script injected into the top document can never
+// read or write into a cross-origin iframe's DOM — that's a hard browser
+// security boundary (Same-Origin Policy), not a selector problem, so no
+// amountSelectors/upButtonSelectors entry could ever have matched there.
+// Fix: once that iframe shows up, navigate the WHOLE WebView to the
+// iframe's own src so the betting UI becomes the top-level document,
+// where the normal fill/click logic can reach it directly. Confirmed
+// working: navigating straight to the captured iframe src (session token
+// and all) loads the same live, logged-in sportsbook standalone.
+const WHITELABEL_IFRAME_UNWRAP = `
+(function () {
+  function post(kind, message) {
+    if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
+      window.ReactNativeWebView.postMessage(JSON.stringify({
+        source: 'cricket-page-debug',
+        kind: kind,
+        message: String(message)
+      }));
+    }
+  }
+
+  if (location.hostname.indexOf('powerplay247.com') !== -1) return;
+
+  function tryUnwrap() {
+    var f = document.querySelector('iframe[src*="powerplay247.com"]');
+    if (f && f.src) {
+      post('iframe-unwrap', 'Redirecting top frame to ' + f.src);
+      window.location.href = f.src;
+      return true;
+    }
+    return false;
+  }
+
+  function start() {
+    if (tryUnwrap()) return;
+    var observer = new MutationObserver(function () {
+      if (tryUnwrap()) observer.disconnect();
+    });
+    observer.observe(document.documentElement, { childList: true, subtree: true });
+    // Stop watching after 20s — if the iframe never shows up, this isn't a
+    // white-label skin site and there's nothing to unwrap.
+    setTimeout(function () { observer.disconnect(); }, 20000);
+  }
+
+  // documentElement is created by the parser before scripts injected at
+  // document-start can run in every WebView implementation we've seen, but
+  // guard with a short retry anyway rather than assume it.
+  if (document.documentElement) {
+    start();
+  } else {
+    var wait = setInterval(function () {
+      if (document.documentElement) {
+        clearInterval(wait);
+        start();
+      }
+    }, 10);
+  }
+})();
+`;
+
 // Forwards the page's own JS errors back to the RN side (visible in the
 // Metro/Expo terminal) — without this, a site that fails to render (blank
 // screen) gives no way to tell whether it's a JS crash, a network/SSL
 // failure, or something else, since the WebView's console isn't otherwise
 // reachable without USB remote debugging.
-const DEBUG_FORWARD_SCRIPT = `
-${SERVICE_WORKER_POLYFILL}
-${TRUSTED_CLICK_PATCH}
+const COMMON_DEBUG_SCRIPT = `
 (function () {
   function post(kind, message) {
     if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
@@ -95,6 +165,32 @@ ${TRUSTED_CLICK_PATCH}
 true;
 `;
 
+// Hostnames confirmed to need TRUSTED_CLICK_PATCH's isTrusted spoof — kept
+// as an opt-in allowlist rather than injecting it everywhere (see comment
+// on TRUSTED_CLICK_PATCH above for why).
+const NEEDS_TRUSTED_CLICK_PATCH = ['allpanelexch9.co', 'nitinn247.com'];
+
+function hostnameOf(url: string): string {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return '';
+  }
+}
+
+function buildDebugForwardScript(url: string): string {
+  const hostname = hostnameOf(url);
+  const needsTrustedClickPatch = NEEDS_TRUSTED_CLICK_PATCH.some(
+    (h) => hostname === h || hostname.endsWith(`.${h}`)
+  );
+  return `
+${SERVICE_WORKER_POLYFILL}
+${needsTrustedClickPatch ? TRUSTED_CLICK_PATCH : ''}
+${WHITELABEL_IFRAME_UNWRAP}
+${COMMON_DEBUG_SCRIPT}
+`;
+}
+
 type Props = NativeStackScreenProps<HomeStackParamList, 'WebViewScreen'>;
 
 const WebViewScreen: React.FC<Props> = ({ route, navigation }) => {
@@ -102,6 +198,7 @@ const WebViewScreen: React.FC<Props> = ({ route, navigation }) => {
   const dispatch = useAppDispatch();
   const webviewRef = useRef<WebView>(null);
   const { data: settings } = useSettingsQuery();
+  const debugForwardScript = useMemo(() => buildDebugForwardScript(url), [url]);
 
   useEffect(() => {
     navigation.setOptions({ title: url });
@@ -167,7 +264,7 @@ const WebViewScreen: React.FC<Props> = ({ route, navigation }) => {
       onMessage={handleMessage}
       onError={handleError}
       onHttpError={handleHttpError}
-      injectedJavaScriptBeforeContentLoaded={DEBUG_FORWARD_SCRIPT}
+      injectedJavaScriptBeforeContentLoaded={debugForwardScript}
       // Several betting sites are Angular/React SPAs that read/write
       // localStorage on startup and silently render a blank page if it
       // throws — RN WebView disables DOM storage by default on Android.
@@ -178,6 +275,11 @@ const WebViewScreen: React.FC<Props> = ({ route, navigation }) => {
       javaScriptEnabled
       thirdPartyCookiesEnabled
       mixedContentMode="always"
+      // iOS 16.4+ WKWebView content is invisible to Safari's Web Inspector
+      // unless the app opts in explicitly (isInspectable) — the phone-side
+      // "Web Inspector" toggle in Settings > Safari > Advanced alone isn't
+      // enough. Gated to dev builds only; no debugging surface in release.
+      webviewDebuggingEnabled={__DEV__}
       userAgent="Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
     />
   );

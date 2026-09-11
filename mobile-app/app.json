@@ -3,15 +3,9 @@
     "name": "UnityHub",
     "slug": "cricket-betting",
     "version": "1.0.0",
-    "sdkVersion": "54.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
-    "splash": {
-      "image": "./assets/splash.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#1a1a2e"
-    },
     "assetBundlePatterns": [
       "**/*"
     ],
@@ -29,12 +23,7 @@
         "android.permission.INTERNET",
         "android.permission.ACCESS_NETWORK_STATE",
         "android.permission.WAKE_LOCK"
-      ],
-      "androidStatusBar": {
-        "barStyle": "light-content",
-        "backgroundColor": "#1a1a2e",
-        "translucent": false
-      }
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -42,13 +31,28 @@
     "extra": {
       "serverUrl": "https://unityhub.thecode18.com",
       "eas": {
-        "projectId": "83a735ec-bd27-4e8d-9ac0-d2b2140f726a"
+        "projectId": "6f0badb7-b6e6-4bcc-9ae6-add42f3cf913"
       }
     },
     "plugins": [
       "expo-secure-store",
-      "./plugins/withVolumeButtons.js"
+      "./plugins/withVolumeButtons.js",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#1a1a2e"
+        }
+      ],
+      [
+        "expo-status-bar",
+        {
+          "style": "light"
+        }
+      ],
+      "expo-font"
     ],
-    "owner": "lifesavemedicals"
+    "owner": "communn"
   }
 }
