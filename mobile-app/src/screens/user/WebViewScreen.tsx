@@ -197,6 +197,7 @@ const WebViewScreen: React.FC<Props> = ({ route, navigation }) => {
   const { type, url } = route.params;
   const dispatch = useAppDispatch();
   const webviewRef = useRef<WebView>(null);
+  const hasLoadedRef = useRef(false);
   const { data: settings } = useSettingsQuery();
   const debugForwardScript = useMemo(() => buildDebugForwardScript(url), [url]);
 
@@ -211,6 +212,7 @@ const WebViewScreen: React.FC<Props> = ({ route, navigation }) => {
   const handleLoadEnd = () => {
     setWebViewRef(webviewRef.current);
     dispatch(setActiveWebView({ type, url }));
+    hasLoadedRef.current = true;
 
     // Pre-fill the amount as soon as the page is ready — don't wait for a
     // signal. Only the button click should be gated on a matching signal.
@@ -226,6 +228,26 @@ const WebViewScreen: React.FC<Props> = ({ route, navigation }) => {
       });
     }
   };
+
+  // This screen stays mounted in the background when the user switches to
+  // the Settings tab (native-stack screens under a tab navigator aren't
+  // unmounted on blur) — so saving a new default stake there previously had
+  // no effect on an already-open WebView until it was fully unmounted and
+  // reloaded (navigating away from this screen entirely and back in).
+  // Re-push the stake into the already-running watcher live instead.
+  useEffect(() => {
+    if (!hasLoadedRef.current || !settings) return;
+    const selectorKey = settings.selectorKeys?.[type];
+    const profile = selectorKey ? SELECTOR_PROFILE_REGISTRY[selectorKey] : undefined;
+    if (!profile) return;
+    fillAmount(profile, settings.defaultStake).then((result) => {
+      if (result.success) {
+        console.log('Stake updated live:', result.message);
+      } else {
+        console.warn('Live stake update failed:', result.message);
+      }
+    });
+  }, [settings?.defaultStake]);
 
   useEffect(() => {
     return () => {
