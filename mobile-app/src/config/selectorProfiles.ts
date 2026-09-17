@@ -360,6 +360,11 @@ export const SELECTOR_PROFILE_REGISTRY: Record<string, SelectorProfile> = {
       '.mobile-input-plus.float-right input.form-control',
       '.score-btn input.btn-input',
       'input[placeholder="Stake"]',
+      // lotusbook9.art — confirmed real selector. This <input> is readonly
+      // with inputmode="none"; it can only be filled via its own on-screen
+      // numpad (see '.lotus-mobile-stake-keypad' in buildInjectionScript.ts),
+      // never by writing .value directly like a normal typable input.
+      'input.lotus-betslip-card__stake-input',
     ],
     upButtonSelectors: [
       '.bet-up-btn',
@@ -409,6 +414,9 @@ export const SELECTOR_PROFILE_REGISTRY: Record<string, SelectorProfile> = {
       // 'text:' prefix convention (see queryFirstMatch in
       // buildInjectionScript.ts). Kept last so it never wins over a real
       // site-specific selector above.
+      // lotusbook9.art — confirmed real selector (single shared Place
+      // Bet button for both Back/Lay and Fancy Yes/No markets).
+      'button.lotus-betslip-place-btn',
       'text:Place Bet',
     ],
     downButtonSelectors: [
@@ -457,6 +465,9 @@ export const SELECTOR_PROFILE_REGISTRY: Record<string, SelectorProfile> = {
       // 'text:' prefix convention (see queryFirstMatch in
       // buildInjectionScript.ts). Kept last so it never wins over a real
       // site-specific selector above.
+      // lotusbook9.art — confirmed real selector (single shared Place
+      // Bet button for both Back/Lay and Fancy Yes/No markets).
+      'button.lotus-betslip-place-btn',
       'text:Place Bet',
     ],
     confirmButtonSelectors: ['a[ng-click="modalOptions.ok()"]'],

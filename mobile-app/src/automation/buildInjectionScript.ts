@@ -241,9 +241,13 @@ export const buildFillAmountScript = (
     // the same SPA-caching issue that creates multiple span#stake copies also
     // creates multiple #numPad copies; the first one in DOM order is the old
     // hidden/empty bet slip, and we need the currently visible one.
-    var backBtn = queryFirstMatch(['#delete', 'a.btn-delete', 'a[id="delete"]']);
+    // button[aria-label="Clear stake"] = lotusbook9.art's clear key — an
+    // icon-only button with no text content, so it can't be matched by the
+    // 'C'-text fallback below like bsf111.com's clear key is.
+    var backBtn = queryFirstMatch(['#delete', 'a.btn-delete', 'a[id="delete"]', 'button[aria-label="Clear stake"]']);
     // .animate-fade-up .grid.grid-cols-3 = bsf111.com's button-based numpad
-    var numPad  = queryFirstMatch(['#numPad', 'ul.btn-tel', 'ul#numPad', '.animate-fade-up .grid.grid-cols-3']);
+    // .lotus-mobile-stake-keypad = lotusbook9.art's button-based numpad
+    var numPad  = queryFirstMatch(['#numPad', 'ul.btn-tel', 'ul#numPad', '.animate-fade-up .grid.grid-cols-3', '.lotus-mobile-stake-keypad']);
     diag('numpad: ' + (numPad ? (numPad.id || numPad.className) : 'NOT FOUND') +
          ' | backBtn: ' + (backBtn ? (backBtn.id || backBtn.className) : 'NOT FOUND'));
     if (!numPad) return presetUsed;
@@ -382,8 +386,14 @@ export const buildFillAmountScript = (
 
     // For non-input elements (e.g. 9wicket's <span id="stake">) read
     // textContent instead of .value which is always undefined on spans.
-    var isInputEl = el.tagName === 'INPUT' || el.tagName === 'TEXTAREA';
-    var current = isInputEl ? el.value : el.textContent;
+    var isRealInput = el.tagName === 'INPUT' || el.tagName === 'TEXTAREA';
+    // lotusbook9.art's stake field is a real <input> but readonly='' —
+    // inputmode="none", so it can only ever be filled via its own numpad
+    // (never by directly writing .value like a normal typable input).
+    // Route readonly inputs through the same numpad-fill path as span/div
+    // stake displays below, even though the tag itself is INPUT.
+    var isInputEl = isRealInput && !el.readOnly;
+    var current = isRealInput ? el.value : el.textContent;
     var target = window.__cricketTargetStake;
     var alreadyCorrect = String(current).trim() === String(target);
 
@@ -549,7 +559,9 @@ export const buildClickButtonScript = (
     if (!amountSelectors.length || !targetStake) return;
     var el = queryFirstMatch(amountSelectors);
     if (!el) return;
-    var isInput = el.tagName === 'INPUT' || el.tagName === 'TEXTAREA';
+    // readonly inputs (e.g. lotusbook9.art) can only be filled via their own
+    // numpad, same as a span/div display — see isInputEl in the watcher above.
+    var isInput = (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') && !el.readOnly;
 
     if (!isInput) {
       // Span/div stake display driven by a custom on-screen keypad.
