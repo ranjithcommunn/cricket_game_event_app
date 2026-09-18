@@ -75,8 +75,16 @@ function connectSocket(auth: AuthState) {
     if (await isOneClickHoverModeActive()) {
       if (currentArmedBet && !currentArmedBet.executed) {
         await executeArmedBet(data.signal);
+      } else if (currentArmedBet) {
+        // Normal, expected state: an ArmedBet is one-shot, so every signal after
+        // the one that consumed it lands here until the next hover re-arms.
+        // Logged at info, not error — this is not a failure.
+        broadcastLog(
+          `[ADMIN] SKIP — ArmedBet ${currentArmedBet.name} already executed, hover again to re-arm`,
+          "info",
+        );
       } else {
-        broadcastLog("[ADMIN] SKIP — no ArmedBet armed", "error");
+        broadcastLog("[ADMIN] SKIP — nothing armed, hover a bet first", "info");
       }
       return;
     }
@@ -1632,11 +1640,15 @@ interface ArmedBet {
 let currentArmedBet: ArmedBet | null = null;
 
 // SAFETY: while true, EXEC revalidates and logs WOULD_CLICK but never fires the
-// real click. Reverted to true — three brand-new, never-tested sites just
-// added (strikerate365.com, cric365online.com, mgm91.net). Needs a clean
-// dry-run pass on these before any real click. khelking/vipking/mahakal365
-// were already proven live previously.
-const ARMED_BET_DRY_RUN = true;
+// real click. Set to false for live betting after a clean dry-run pass on
+// vipking.site and khelking.buzz (both validated READY and produced matching
+// WOULD_CLICK output for the same market/side/odds).
+//
+// CAUTION: strikerate365.com, cric365online.com and mgm91.net have still never
+// had a dry-run pass. With this false, arming a bet whose destinations include
+// one of those will send a real click on an untested site. Flip back to true
+// before testing them.
+const ARMED_BET_DRY_RUN = false;
 
 type ExactMatchResult = {
   status: "READY" | "NOT_FOUND" | "SIDE_MISMATCH" | "ODDS_MISMATCH";
