@@ -365,6 +365,13 @@ export const SELECTOR_PROFILE_REGISTRY: Record<string, SelectorProfile> = {
       // numpad (see '.lotus-mobile-stake-keypad' in buildInjectionScript.ts),
       // never by writing .value directly like a normal typable input.
       'input.lotus-betslip-card__stake-input',
+      // 7lotus.live — confirmed real selector. Same brand as lotusbook9.art
+      // but a rewritten Next.js/Tailwind frontend carrying none of the
+      // lotus-* classes. The input's id is dynamic (event/market ids) yet
+      // always ends in '-stake-input'. Unlike lotusbook9's field this one is
+      // not readonly (inputmode="decimal"), so the normal direct-write path
+      // handles it with no numpad simulation needed.
+      'input[id$="-stake-input"]',
     ],
     upButtonSelectors: [
       '.bet-up-btn',
@@ -417,6 +424,11 @@ export const SELECTOR_PROFILE_REGISTRY: Record<string, SelectorProfile> = {
       // lotusbook9.art — confirmed real selector (single shared Place
       // Bet button for both Back/Lay and Fancy Yes/No markets).
       'button.lotus-betslip-place-btn',
+      // 7lotus.live — Place Bet button carries only Tailwind utilities plus
+      // custom theme tokens, so title="Place bet" is the stable
+      // discriminator. Its text content is "Place0" (stake appended), so the
+      // 'text:' fallback below would never match it.
+      'button[title="Place bet"]',
       'text:Place Bet',
     ],
     downButtonSelectors: [
@@ -468,6 +480,11 @@ export const SELECTOR_PROFILE_REGISTRY: Record<string, SelectorProfile> = {
       // lotusbook9.art — confirmed real selector (single shared Place
       // Bet button for both Back/Lay and Fancy Yes/No markets).
       'button.lotus-betslip-place-btn',
+      // 7lotus.live — Place Bet button carries only Tailwind utilities plus
+      // custom theme tokens, so title="Place bet" is the stable
+      // discriminator. Its text content is "Place0" (stake appended), so the
+      // 'text:' fallback below would never match it.
+      'button[title="Place bet"]',
       'text:Place Bet',
     ],
     confirmButtonSelectors: ['a[ng-click="modalOptions.ok()"]'],
