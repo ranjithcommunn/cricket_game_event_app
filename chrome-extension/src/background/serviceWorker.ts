@@ -1251,6 +1251,9 @@ function findMarketOddsTarget(
 
   // Extract numeric odds from an element (integer or decimal), skipping volume/stake.
   function getOdds(el: Element): string {
+    // Exact price when the site publishes it, rather than inferring from text.
+    const priced = (el.getAttribute("data-price") || "").trim();
+    if (/^\d{1,6}(\.\d+)?$/.test(priced)) return priced;
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null);
     let node: Node | null;
     while ((node = walker.nextNode())) {
@@ -1269,9 +1272,23 @@ function findMarketOddsTarget(
     return "";
   }
 
+  // Some sites state the side outright on the odds button instead of encoding
+  // it in a class — data-odd-type="back|lay" alongside data-price. The
+  // playbro.live mirrors do, and their theme classes (bg-bg_color_layBtnBg)
+  // defeat the class test below entirely, because "lay" sits inside one
+  // underscore-joined word so \blay\b never matches. Checked first since it is
+  // exact; returns null for every site that does not publish it.
+  function sideFromDataAttr(el: Element): "BACK" | "LAY" | null {
+    const t = (el.getAttribute("data-odd-type") || "").trim().toLowerCase();
+    if (t === "back") return "BACK";
+    if (t === "lay") return "LAY";
+    return null;
+  }
+
   function isBetBtn(el: Element): boolean {
     const cls = (el.getAttribute("class") || "").toLowerCase();
     if (/\bheader\b/.test(cls)) return false;
+    if (sideFromDataAttr(el) && el.hasAttribute("data-price")) return true;
     // Match standalone back/lay/yes/no AND numbered variants (back1, back2, back3, lay1 etc.)
     // used by Match Odds 3-price columns on many exchange sites.
     const hasBetCls =
@@ -1280,6 +1297,8 @@ function findMarketOddsTarget(
   }
 
   function getSide(el: Element): "BACK" | "LAY" | null {
+    const fromAttr = sideFromDataAttr(el);
+    if (fromAttr) return fromAttr;
     const cls = (el.getAttribute("class") || "").toLowerCase();
     if (/\b(back|yes)\b/.test(cls) || /\bback\d+\b/.test(cls)) return "BACK";
     if (/\b(lay|no)\b/.test(cls) || /\blay\d+\b/.test(cls)) return "LAY";

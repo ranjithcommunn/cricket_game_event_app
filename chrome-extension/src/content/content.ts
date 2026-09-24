@@ -234,7 +234,82 @@ function divParser(target: HTMLElement): ParseResult | null {
 // PARSER FACTORY
 // ─────────────────────────────────────────────────────────────────────────────
 
+/**
+ * Exact parser for sites that publish the bet on the odds button itself, via
+ * data-odd-type="back|lay" plus data-price. Confirmed on the playbro.live /
+ * 1luck.one / 1explay.live / anexch.vip mirrors.
+ *
+ * Needed because those sites defeat hasBettingClass completely: their theme
+ * tokens look like bg-bg_color_layBtnBg, where "lay" sits inside a single
+ * underscore-joined word, so /\blay\b/ never matches. With no betting button
+ * recognised, the heuristics fell through to unrelated markup — a real click
+ * on a Fancy runner reported `Sports | LAY | odds=0`, the name coming from the
+ * sidebar. Reading the attributes is exact, so this is tried first.
+ *
+ * Returns null unless both attributes are present and well-formed, so every
+ * other site falls through to the heuristic parsers untouched.
+ */
+function dataAttrParser(target: HTMLElement): ParseResult | null {
+  const button = target.closest<HTMLElement>('[data-odd-type][data-price]');
+  if (!button) return null;
+
+  const oddType = (button.getAttribute('data-odd-type') ?? '').trim().toLowerCase();
+  if (oddType !== 'back' && oddType !== 'lay') return null;
+
+  const odds = (button.getAttribute('data-price') ?? '').trim();
+  if (!/^\d{1,6}(\.\d+)?$/.test(odds)) return null;
+
+  // Suspended/disabled runners must not produce a bet.
+  if (button.hasAttribute('disabled') || button.getAttribute('aria-disabled') === 'true') {
+    return null;
+  }
+
+  const name = marketNameForOddsButton(button);
+  if (!name) return null;
+
+  return { name, side: oddType === 'back' ? 'BACK' : 'LAY', odds, el: button };
+}
+
+/**
+ * Market/runner name for a data-attribute odds button. Reads the row's own
+ * title attribute in preference to its text, since the visible label is
+ * line-clamped and would otherwise come back truncated.
+ */
+function marketNameForOddsButton(button: HTMLElement): string | null {
+  const row = button.closest<HTMLElement>('[role="listitem"], [role="row"]');
+
+  if (row) {
+    // Scope to the row header so this can never pick up the odds buttons'
+    // own title ("Lay odds 83, size 100").
+    const header = row.querySelector<HTMLElement>('[role="rowheader"]');
+    if (header) {
+      const titled = header.querySelector<HTMLElement>('[title]')?.getAttribute('title')?.trim();
+      if (titled) return titled;
+
+      const aria = header.getAttribute('aria-label')?.trim();
+      // e.g. "Runner: 15 Over WIW 1. Bet delay: 0 seconds"
+      const m = aria?.match(/^Runner:\s*(.+?)\.\s*Bet delay:/i);
+      if (m) return m[1].trim();
+
+      const text = (header.textContent ?? '').trim();
+      if (text) return text;
+    }
+  }
+
+  // Fallback: the enclosing market section names itself.
+  const section = button.closest<HTMLElement>('section[aria-label]');
+  const label = section?.getAttribute('aria-label')?.trim();
+  const fancy = label?.match(/^Fancy market:\s*(.+)$/i);
+  if (fancy) return fancy[1].trim();
+
+  return null;
+}
+
 function parse(target: HTMLElement): ParseResult | null {
+  // Exact attribute-driven parse first — only matches sites that publish it.
+  const exact = dataAttrParser(target);
+  if (exact) return exact;
+
   // If the click is inside a table cell, use the table parser.
   // Otherwise, use the div/button parser.
   if (target.closest('td, th')) return tableParser(target);
