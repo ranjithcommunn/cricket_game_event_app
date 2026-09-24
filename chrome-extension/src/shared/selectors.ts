@@ -209,6 +209,12 @@ export const SELECTOR_PROFILES: Record<string, SelectorProfile> = {
 // navigate a copy site to the same match.  First matching entry wins.
 // Adding a new site = add one entry here; no core logic changes needed.
 
+// Mirror copies of a single platform — identical UI, identical url shape, and
+// (confirmed on a live match) identical event ids, so a market on one can be
+// opened on the others by swapping the origin. Adding another copy of this
+// same platform means adding its hostname here and nothing else.
+const MIRROR_PLATFORM_HOSTS = ['playbro.live', '1luck.one', '1explay.live', 'anexch.vip'];
+
 export const SITE_URL_REGISTRY: Array<{
   match: (hostname: string) => boolean;
   buildUrl: (
@@ -277,6 +283,29 @@ export const SITE_URL_REGISTRY: Array<{
     buildUrl: (origin, _h, eventId, sourcePath) => {
       const sportId = sourcePath.match(/\/match\/(\d+)\//)?.[1] ?? '4';
       return `${origin}/match/${sportId}/live/${eventId}`;
+    },
+  },
+  {
+    // playbro.live / 1luck.one / 1explay.live / anexch.vip — four mirror copies
+    // of one platform. Confirmed sharing the same event ids: all three live
+    // copies served /cricket/Zimbabwe%20W%20vs%20West%20Indies%20W/4/36103490
+    // for the same match, differing only in origin. Shape is
+    // /cricket/{matchSlug}/{sportId}/{eventId}.
+    //
+    // Clicked from one of these mirrors (the normal case), the source path
+    // already carries the correct slug and sportId, so they are reused
+    // verbatim and only the event id is substituted — an exact rebuild.
+    //
+    // Clicked from a different platform there is no slug to reuse, so a
+    // placeholder is used on the assumption the router keys on the trailing
+    // ids. UNVERIFIED: these are SPA routes that return HTTP 200 for any path
+    // (a nonsense event id returns 200 too), so slug tolerance could not be
+    // confirmed without a logged-in session. If cross-platform copying to
+    // these sites lands on the wrong page, this is the line to fix.
+    match: h => MIRROR_PLATFORM_HOSTS.some(m => h === m || h.endsWith(`.${m}`)),
+    buildUrl: (origin, _h, eventId, sourcePath) => {
+      const m = sourcePath.match(/\/cricket\/([^/]+)\/(\d+)\/\d+/);
+      return `${origin}/cricket/${m?.[1] ?? 'event'}/${m?.[2] ?? '4'}/${eventId}`;
     },
   },
   {

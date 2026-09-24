@@ -2585,8 +2585,19 @@ function scheduleCopyBetInjection(
 // ── Copy-bet: auto-navigation helpers ────────────────────────────────────────
 
 function extractEventId(path: string): string | null {
-  const m = path.match(/(?:fullmarkets\/|eventId=)(\d+)/i);
-  return m ? m[1] : null;
+  // First two alternatives: Angular hash routing (/#/fullmarkets/{id}) and
+  // query-param routing (?eventId={id}).
+  //
+  // Third alternative: path-routed sites ending /{sportId}/{eventId} — the
+  // playbro.live / 1luck.one / 1explay.live / anexch.vip mirrors, e.g.
+  // /cricket/Zimbabwe%20W%20vs%20West%20Indies%20W/4/36103490. Without it
+  // this returns null for those sites, and since handleCopyBet only builds a
+  // destination url when eventId is truthy, copy-bet navigation silently
+  // never runs for them. Checked against every shape already in
+  // SITE_URL_REGISTRY: results are unchanged for all of them.
+  const m = path.match(/(?:fullmarkets\/|eventId=)(\d+)|\/\d+\/(\d+)(?:[/?#]|$)/i);
+  if (!m) return null;
+  return m[1] ?? m[2] ?? null;
 }
 
 // ── Copy-bet: open copy sites, auto-navigate if needed, then mirror the bet ──
