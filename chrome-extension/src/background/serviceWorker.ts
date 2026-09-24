@@ -2198,9 +2198,15 @@ async function syncOneClickToDestinations(parentHostname: string): Promise<void>
 // risking a real bet. Note this is a SEPARATE flag from ARMED_BET_DRY_RUN,
 // which only covers the hover/ArmedBet path and has never gated copy-bet.
 //
-// Currently true to verify the playbro.live / 1luck.one / 1explay.live /
-// anexch.vip mirrors. Set to false to resume real copy betting.
-const COPY_BET_DRY_RUN = true;
+// Set false after the playbro.live mirrors were verified in dry run: a real
+// click reported "20 Over WIW 1 | BACK | 113", the correct market, side and
+// price, once the data-attribute parser landed.
+//
+// Still unproven at the time of flipping: whether the destination can locate
+// the matching cell to click. Dry run stops before that step, so the first
+// real click is the first test of it. Watch for "Copy-bet: no match" or a
+// silent no-op on the copy.
+const COPY_BET_DRY_RUN = false;
 
 function scheduleCopyBetInjection(
   tabId: number,
