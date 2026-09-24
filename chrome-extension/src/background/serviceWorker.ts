@@ -2173,6 +2173,16 @@ async function syncOneClickToDestinations(parentHostname: string): Promise<void>
 
 // ── Copy-bet: schedule click+fill+bet injection into a tab ───────────────────
 
+// SAFETY: while true, copy-bet still navigates each copy site to the right
+// market but never fills a stake or clicks anything — it just logs what it
+// would have done. Lets a newly added site's navigation be verified without
+// risking a real bet. Note this is a SEPARATE flag from ARMED_BET_DRY_RUN,
+// which only covers the hover/ArmedBet path and has never gated copy-bet.
+//
+// Currently true to verify the playbro.live / 1luck.one / 1explay.live /
+// anexch.vip mirrors. Set to false to resume real copy betting.
+const COPY_BET_DRY_RUN = true;
+
 function scheduleCopyBetInjection(
   tabId: number,
   marketName: string,
@@ -2183,6 +2193,15 @@ function scheduleCopyBetInjection(
   delayMs: number,
   label: string,
 ) {
+  // Guarded here rather than at the three call sites so no path can bypass it.
+  if (COPY_BET_DRY_RUN) {
+    broadcastLog(
+      `[COPY-BET] WOULD_BET ${label} | ${marketName} | ${side} | ${oddsValue} | stake ${stake} (dry run — navigated only, nothing filled or clicked)`,
+      "info",
+    );
+    return;
+  }
+
   // Mark tab as in-flight so its injected click doesn't loop back.
   // 3s is enough to cover the CDP + element click; shorter window lets the
   // user manually re-click on this site to change their selection.
