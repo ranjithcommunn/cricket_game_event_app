@@ -27,6 +27,9 @@ function resolveUrlType(url: string, storedType?: string): string {
 
 let socket: Socket | null = null;
 let currentAuth: AuthState | null = null;
+// Last connect_error text, so an infinitely-retrying socket logs each distinct
+// reason once instead of every 2–5s.
+let lastSocketErrorMsg: string | null = null;
 
 // Tabs where chrome.debugger is already attached — avoids the ~50ms attach
 // latency on every bet click. Populated by startWatcherOnTab; cleared on detach.
@@ -55,6 +58,7 @@ function connectSocket(auth: AuthState) {
 
   socket.on("connect", () => {
     currentAuth = auth;
+    lastSocketErrorMsg = null;
     broadcastStatus(true);
     broadcastLog("Socket connected", "ok");
   });
@@ -95,6 +99,19 @@ function connectSocket(auth: AuthState) {
 
   socket.on("connect_error", async (err) => {
     const isAuthErr = /auth|token|jwt|unauthorized/i.test(err.message);
+
+    // Reconnection is infinite with a 2–5s delay, so log only when the reason
+    // changes. Without this the panel floods; without logging at all (the
+    // previous behaviour) a non-auth failure produced no output whatsoever,
+    // leaving "socket not connecting" with nothing to go on.
+    if (err.message !== lastSocketErrorMsg) {
+      lastSocketErrorMsg = err.message;
+      broadcastLog(
+        `Socket connect failed: ${err.message}${isAuthErr ? " — refreshing token" : ""}`,
+        "error",
+      );
+    }
+
     if (!isAuthErr || !auth.refreshToken) return;
     try {
       const res = await fetch(`${API_URL}/auth/refresh`, {
@@ -102,7 +119,13 @@ function connectSocket(auth: AuthState) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ refreshToken: auth.refreshToken }),
       });
-      if (!res.ok) return;
+      if (!res.ok) {
+        broadcastLog(
+          `Token refresh rejected (HTTP ${res.status}) — log out and back in`,
+          "error",
+        );
+        return;
+      }
       const data = await res.json();
       const newAuth: AuthState = {
         ...auth,
