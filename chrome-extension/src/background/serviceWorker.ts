@@ -1307,6 +1307,32 @@ function findMarketOddsTarget(
 
   // Walk up from a button to find its nearest descriptive label (runner/market name).
   function extractName(btn: HTMLElement): string {
+    // Sites publishing data-odd-type also mark the row up semantically: the
+    // runner cell is [role="rowheader"] and carries the full, untruncated name
+    // in a title attribute. Read that directly, because the ancestor walk
+    // below finds the limits text first — "Max Market : 400k" lives inside the
+    // same odds section as the button, so on playbro.live a click on
+    // "40 Over WIW 1" matched the name "max market :" at 30% and was rejected.
+    if (btn.hasAttribute("data-odd-type")) {
+      const row = btn.closest('[role="listitem"], [role="row"]');
+      const header = row?.querySelector('[role="rowheader"]');
+      if (header) {
+        const titled = header
+          .querySelector("[title]")
+          ?.getAttribute("title")
+          ?.trim();
+        if (titled) return titled;
+
+        const aria = header.getAttribute("aria-label")?.trim();
+        // e.g. "Runner: 40 Over WIW 1. Bet delay: 0 seconds"
+        const m = aria?.match(/^Runner:\s*(.+?)\.\s*Bet delay:/i);
+        if (m) return m[1].trim();
+
+        const text = (header.textContent ?? "").trim();
+        if (text) return text;
+      }
+    }
+
     const NAME_SELS = [
       ".market-nation-name",
       ".nation-name",
