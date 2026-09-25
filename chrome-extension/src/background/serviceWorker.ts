@@ -319,7 +319,17 @@ async function handleSignal(direction: "up" | "down") {
     confirmSels: string[];
   };
 
-  const findDeadline = Date.now() + 5000; // 5s to find buttons across all sites
+  // Ceiling when no site is ready yet — a slip may still be rendering.
+  const findDeadline = Date.now() + 5000;
+  // Once ANY site is ready, how long the rest get before we fire without them.
+  // Phase C below deliberately clicks every ready site at the same instant, so
+  // some waiting is wanted — but a site whose slip never opened would otherwise
+  // hold the ready ones for the entire 5s, which is what made a bet land 5s
+  // after its signal. These are mirrors of one platform: if one has rendered
+  // its button, the others are milliseconds behind, and anything still missing
+  // after the grace window was never going to appear.
+  const stragglerGraceMs = 800;
+  let firstReadyAt: number | null = null;
 
   const readySites = (
     await Promise.all(
@@ -328,11 +338,15 @@ async function handleSignal(direction: "up" | "down") {
         const btnSels =
           direction === "up" ? profile.upButtonSelectors : profile.downButtonSelectors;
 
-        while (Date.now() < findDeadline) {
+        while (
+          Date.now() < findDeadline &&
+          (firstReadyAt === null || Date.now() < firstReadyAt + stragglerGraceMs)
+        ) {
           const pos = await findPlaceBetPosition(
             tabId, btnSels, profile.amountSelectors, matchingSite.stake,
           );
           if (pos) {
+            if (firstReadyAt === null) firstReadyAt = Date.now();
             return {
               tabId, hostname, pos, profile,
               stake: matchingSite.stake, btnSels,
@@ -341,7 +355,11 @@ async function handleSignal(direction: "up" | "down") {
           }
           await new Promise(r => setTimeout(r, 100));
         }
-        broadcastLog(`Place Bet: button not found on ${hostname}`, "error");
+        broadcastLog(
+          `Place Bet: button not found on ${hostname}` +
+            (firstReadyAt === null ? "" : " — fired without it"),
+          "error",
+        );
         return null;
       })
     )
