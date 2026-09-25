@@ -13,6 +13,15 @@ import { UserSettings } from "../shared/types";
 const SERVER_URL = "https://unityhub.thecode18.com";
 const API_URL = `${SERVER_URL}/api`;
 
+// When a site rejects a bet with BALL_RUNNING, re-open the slip and place it
+// again (up to 3 times) as soon as the same odds cell comes back.
+//
+// Off for now: each round re-fires a real bet and adds seconds, so a single
+// signal produced repeated placement attempts across both sites. With this
+// false a BALL_RUNNING rejection is reported and left alone. Turning it back
+// on restores the retry unchanged.
+const BALL_RUNNING_AUTO_RETRY = false;
+
 // Domains auto-classified as skyPanel regardless of stored urlType
 const SKY_PANEL_DOMAINS = ["skybet365.live", "sky24x7.co", "sky-exchange.com"];
 
@@ -429,6 +438,13 @@ async function handleSignal(direction: "up" | "down") {
         // Background BALL_RUNNING monitor — zero latency on successful bets.
         checkBetOutcome(tabId).then(async (outcome) => {
           if (outcome !== "ball_running") return;
+          if (!BALL_RUNNING_AUTO_RETRY) {
+            broadcastLog(
+              `BALL_RUNNING on ${hostname} — bet rejected (auto-retry off)`,
+              "error",
+            );
+            return;
+          }
           if (ballRunningRetries >= 3) {
             broadcastLog(`BALL_RUNNING on ${hostname} — max retries reached`, "error");
             return;
