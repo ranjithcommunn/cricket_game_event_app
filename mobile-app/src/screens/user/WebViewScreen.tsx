@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef } from 'react';
-import { StyleSheet } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import BetAttemptBanner from '../../components/BetAttemptBanner';
 import { WebView, WebViewMessageEvent } from 'react-native-webview';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { HomeStackParamList } from '../../navigation/types';
@@ -278,7 +279,9 @@ const WebViewScreen: React.FC<Props> = ({ route, navigation }) => {
   };
 
   return (
-    <WebView
+    <View style={styles.container}>
+      <BetAttemptBanner />
+      <WebView
       ref={webviewRef}
       source={{ uri: url }}
       style={styles.webview}
@@ -303,11 +306,13 @@ const WebViewScreen: React.FC<Props> = ({ route, navigation }) => {
       // enough. Gated to dev builds only; no debugging surface in release.
       webviewDebuggingEnabled={__DEV__}
       userAgent="Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
-    />
+      />
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
+  container: { flex: 1 },
   webview: { flex: 1 },
 });
 
