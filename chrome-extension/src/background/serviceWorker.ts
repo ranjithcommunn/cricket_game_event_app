@@ -366,7 +366,8 @@ async function handleSignal(direction: "up" | "down") {
         }
         broadcastLog(
           `Place Bet: button not found on ${hostname}` +
-            (firstReadyAt === null ? "" : " — fired without it"),
+            (firstReadyAt === null ? "" : " — fired without it") +
+            (lastPlaceBetDiag ? ` | ${lastPlaceBetDiag}` : ""),
           "error",
         );
         return null;
@@ -737,6 +738,10 @@ function runDismissWatcher(dismissSelectors: string[]) {
 // Find the Place Bet button and return its screen coordinates.
 // Fills stake, force-enables button, and checks visibility in one IPC call.
 // Returns null if button not visible yet — caller should retry.
+// Why the most recent findPlaceBetPosition found nothing. Module-level so the
+// three existing call sites keep their { x, y } | null contract.
+let lastPlaceBetDiag = "";
+
 async function findPlaceBetPosition(
   tabId: number,
   buttonSelectors: string[],
@@ -787,6 +792,10 @@ async function findPlaceBetPosition(
             stakeEl.dispatchEvent(new Event("change", { bubbles: true }));
           }
         }
+        // Why nothing matched, for when it doesn't. Kept short: this is
+        // broadcast to the log panel.
+        const diag: string[] = [];
+
         for (const sel of btnSels) {
           // "text:Exact Label" is a last-resort fallback for buttons with no
           // usable class/id (e.g. plain Tailwind utility classes) — matched by
@@ -797,8 +806,15 @@ async function findPlaceBetPosition(
                 (b) => (b.textContent ?? "").trim() === sel.slice(5),
               )
             : Array.from(document.querySelectorAll(sel));
+          if (!ms.length) continue;
+
+          let hidden = 0;
+          let covered = 0;
           for (let i = 0; i < ms.length; i++) {
-            if (!isVisible(ms[i])) continue;
+            if (!isVisible(ms[i])) {
+              hidden++;
+              continue;
+            }
             const btn = ms[i] as HTMLButtonElement;
             btn.disabled = false;
             btn.classList.remove("disabled", "disable");
@@ -806,17 +822,36 @@ async function findPlaceBetPosition(
             const x = Math.round(r.left + r.width / 2);
             const y = Math.round(r.top + r.height / 2);
             const top = document.elementFromPoint(x, y);
-            if (top && !btn.contains(top) && top !== btn) return null;
-            return { x, y };
+            if (top && !btn.contains(top) && top !== btn) {
+              // Something is sitting on top of this button. Previously this
+              // returned null and abandoned the whole search, so a single
+              // obscured candidate — a toast, the marquee banner, any overlay
+              // — made every remaining match and selector unreachable and the
+              // button was reported missing. Skip this one and keep looking.
+              covered++;
+              if (covered <= 2) {
+                diag.push(
+                  `${sel}[${i}] covered by ${top.tagName}.${String(top.className || "").slice(0, 25)}`,
+                );
+              }
+              continue;
+            }
+            return { pos: { x, y }, diag: "" };
           }
+          diag.push(`${sel}: ${ms.length} match, ${hidden} hidden, ${covered} covered`);
         }
-        return null;
+        return {
+          pos: null,
+          diag: diag.length ? diag.slice(0, 4).join(" | ") : "no selector matched anything",
+        };
       },
       args: [buttonSelectors, amountSelectors, stake],
     })
     .catch(() => null);
 
-  return (posResult as any)?.[0]?.result ?? null;
+  const out = (posResult as any)?.[0]?.result ?? null;
+  lastPlaceBetDiag = out?.diag ?? "no result from page";
+  return out?.pos ?? null;
 }
 
 // Fire a trusted CDP mouse click at the given screen coordinates.
