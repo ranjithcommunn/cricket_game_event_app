@@ -1859,9 +1859,14 @@ async function prepArmedBet(armedBet: ArmedBet): Promise<void> {
     // we only READ current state and fail closed if it isn't already correct.
     let oneClickVerified = true;
     let stakeVerified = true;
+    let stakeCurrent: number | null = null;
+    let stakeAvailable: number[] = [];
     if (dest.oneClickEnabled) {
       oneClickVerified = await ensureNativeOneClickEnabled(tab.id, hostname, false);
-      stakeVerified = (await verifyNativeStakePresetReadOnly(tab.id, hostname, dest.stake)).verified;
+      const stakeInfo = await verifyNativeStakePresetReadOnly(tab.id, hostname, dest.stake);
+      stakeVerified = stakeInfo.verified;
+      stakeCurrent = stakeInfo.current;
+      stakeAvailable = stakeInfo.available;
     }
 
     const result = await chrome.scripting
@@ -1884,7 +1889,17 @@ async function prepArmedBet(armedBet: ArmedBet): Promise<void> {
       continue;
     }
     if (dest.oneClickEnabled && !stakeVerified) {
-      broadcastLog(`[PREP] ${hostname} STAKE_MISMATCH | ${armedBet.name} | expected stake ${dest.stake}`, "error");
+      // Distinguish "the site is on a different preset" from "the configured
+      // stake isn't offered here at all" — the latter can never succeed by
+      // retrying, it needs the configured amount changed.
+      const notOffered = stakeAvailable.length > 0 && !stakeAvailable.includes(dest.stake);
+      broadcastLog(
+        `[PREP] ${hostname} STAKE_MISMATCH | ${armedBet.name} | expected ${dest.stake}, selected ${stakeCurrent ?? "?"}` +
+          (notOffered
+            ? ` — ${dest.stake} is NOT a preset here, available: ${stakeAvailable.join(", ")}`
+            : ""),
+        "error",
+      );
       continue;
     }
 
@@ -2153,18 +2168,28 @@ function readSelectedStakePresetInPage(
   itemSelector: string,
   selectedClass: string,
   valueSelector: string,
-): { controlFound: boolean; selected: number | null } {
+): { controlFound: boolean; selected: number | null; available: number[] } {
   const items = Array.from(document.querySelectorAll(itemSelector));
-  if (!items.length) return { controlFound: false, selected: null };
+  if (!items.length) return { controlFound: false, selected: null, available: [] };
+
+  // Every preset the site offers, so a mismatch can say whether the configured
+  // stake was even selectable rather than just reporting "mismatch".
+  const available = items
+    .map((el) => {
+      const v = el.querySelector(valueSelector) as HTMLInputElement | null;
+      if (!v) return NaN;
+      return parseFloat(v.value.replace(/,/g, ""));
+    })
+    .filter((n) => !isNaN(n));
 
   const selectedItem = items.find((el) => el.classList.contains(selectedClass));
-  if (!selectedItem) return { controlFound: true, selected: null };
+  if (!selectedItem) return { controlFound: true, selected: null, available };
 
   const valueEl = selectedItem.querySelector(valueSelector) as HTMLInputElement | null;
-  if (!valueEl) return { controlFound: true, selected: null };
+  if (!valueEl) return { controlFound: true, selected: null, available };
 
   const num = parseFloat(valueEl.value.replace(/,/g, ""));
-  return { controlFound: true, selected: isNaN(num) ? null : num };
+  return { controlFound: true, selected: isNaN(num) ? null : num, available };
 }
 
 // Injected into MAIN world. PREP-only — clicks the preset matching targetStake
@@ -2174,7 +2199,13 @@ async function selectStakePresetInPage(
   selectedClass: string,
   valueSelector: string,
   targetStake: number,
-): Promise<{ controlFound: boolean; before: number | null; after: number | null; clicked: boolean }> {
+): Promise<{
+  controlFound: boolean;
+  before: number | null;
+  after: number | null;
+  clicked: boolean;
+  available: number[];
+}> {
   function readSelected(): number | null {
     const items = Array.from(document.querySelectorAll(itemSelector));
     const sel = items.find((el) => el.classList.contains(selectedClass));
@@ -2186,7 +2217,16 @@ async function selectStakePresetInPage(
   }
 
   const items = Array.from(document.querySelectorAll(itemSelector)) as HTMLElement[];
-  if (!items.length) return { controlFound: false, before: null, after: null, clicked: false };
+  if (!items.length)
+    return { controlFound: false, before: null, after: null, clicked: false, available: [] };
+
+  const available = items
+    .map((el) => {
+      const v = el.querySelector(valueSelector) as HTMLInputElement | null;
+      if (!v) return NaN;
+      return parseFloat(v.value.replace(/,/g, ""));
+    })
+    .filter((n) => !isNaN(n));
 
   const before = readSelected();
   let clicked = false;
@@ -2198,6 +2238,10 @@ async function selectStakePresetInPage(
       const num = parseFloat(valueEl.value.replace(/,/g, ""));
       return num === targetStake;
     });
+    // No match means the configured stake is not one of this site's presets.
+    // Deliberately does not fall back to a nearby value — substituting a
+    // different amount would place a bet the user never asked for. The caller
+    // reports what IS available instead.
     if (targetItem) {
       targetItem.click();
       clicked = true;
@@ -2206,7 +2250,7 @@ async function selectStakePresetInPage(
   }
 
   const after = readSelected();
-  return { controlFound: true, before, after, clicked };
+  return { controlFound: true, before, after, clicked, available };
 }
 
 // PREP-only: select + verify the configured stake preset. Returns true only when
@@ -2232,11 +2276,29 @@ async function ensureNativeStakePreset(
     .catch(() => null);
 
   const r = result?.[0]?.result as
-    | { controlFound: boolean; before: number | null; after: number | null; clicked: boolean }
+    | {
+        controlFound: boolean;
+        before: number | null;
+        after: number | null;
+        clicked: boolean;
+        available: number[];
+      }
     | undefined;
 
   if (!r || !r.controlFound) {
     broadcastLog(`[STAKE] ${hostname} preset control not found`, "error");
+    return false;
+  }
+
+  // The common cause of a stake never applying: the configured amount simply
+  // isn't one of the buttons this site offers, so nothing was clickable and it
+  // stayed on whatever was already selected. Say so, rather than reporting a
+  // bare mismatch that looks like a bug in the click.
+  if (!r.clicked && r.before !== targetStake && !r.available.includes(targetStake)) {
+    broadcastLog(
+      `[STAKE] ${hostname} ${targetStake} is not a preset on this site — available: ${r.available.join(", ") || "none"} (still on ${r.before ?? "?"}). Set the stake to one of these.`,
+      "error",
+    );
     return false;
   }
 
@@ -2256,9 +2318,9 @@ async function verifyNativeStakePresetReadOnly(
   tabId: number,
   hostname: string,
   targetStake: number,
-): Promise<{ verified: boolean; current: number | null }> {
+): Promise<{ verified: boolean; current: number | null; available: number[] }> {
   const adapter = STAKE_PRESET_ADAPTERS[hostname];
-  if (!adapter) return { verified: false, current: null };
+  if (!adapter) return { verified: false, current: null, available: [] };
 
   const result = await chrome.scripting
     .executeScript({
@@ -2269,9 +2331,15 @@ async function verifyNativeStakePresetReadOnly(
     })
     .catch(() => null);
 
-  const r = result?.[0]?.result as { controlFound: boolean; selected: number | null } | undefined;
-  if (!r || !r.controlFound) return { verified: false, current: null };
-  return { verified: r.selected === targetStake, current: r.selected };
+  const r = result?.[0]?.result as
+    | { controlFound: boolean; selected: number | null; available: number[] }
+    | undefined;
+  if (!r || !r.controlFound) return { verified: false, current: null, available: [] };
+  return {
+    verified: r.selected === targetStake,
+    current: r.selected,
+    available: r.available ?? [],
+  };
 }
 
 // ── Sync: parent-checkbox-triggered — the ONLY place that enables/selects ─────
