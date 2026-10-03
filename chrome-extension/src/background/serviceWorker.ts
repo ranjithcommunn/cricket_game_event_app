@@ -7,6 +7,7 @@ import {
   DEFAULT_SETTINGS,
   buildSiteMarketUrl,
   ONE_CLICK_CHECKBOX_SELECTORS,
+  STAKE_PRESET_ADAPTERS,
 } from "../shared/selectors";
 import { UserSettings } from "../shared/types";
 
@@ -2129,39 +2130,6 @@ async function ensureNativeOneClickEnabled(
   return r.checkedAfter;
 }
 
-// ── Native stake-preset adapter — per-domain, confirmed DOM only ──────────────
-// The site's native 1-Click mode bets whatever preset (100/500/1,000/5,000) is
-// currently selected on the page, independent of our own SiteConfig.stake.
-// Domains are NOT inferred from one another even when their UI looks identical —
-// each entry requires its own confirmed DOM capture.
-interface StakePresetAdapter {
-  itemSelector: string; // each preset's wrapper element
-  selectedClass: string; // class applied to the wrapper when that preset is active
-  valueSelector: string; // element (relative to wrapper) holding the numeric stake
-}
-
-const STAKE_PRESET_ADAPTERS: Record<string, StakePresetAdapter> = {
-  // Confirmed from mahakal365.com DOM: <div class="one-click-input-ctn">
-  //   <div class="selected"><input class="one-click-input" value="100"></div>
-  //   <div class=""><input class="one-click-input" value="500"></div> ...
-  "www.mahakal365.com": {
-    itemSelector: ".one-click-input-ctn > div",
-    selectedClass: "selected",
-    valueSelector: "input.one-click-input",
-  },
-  // Confirmed identical DOM on khelking.buzz too.
-  "khelking.buzz": {
-    itemSelector: ".one-click-input-ctn > div",
-    selectedClass: "selected",
-    valueSelector: "input.one-click-input",
-  },
-  // Confirmed identical DOM on www.vipking.site too.
-  "www.vipking.site": {
-    itemSelector: ".one-click-input-ctn > div",
-    selectedClass: "selected",
-    valueSelector: "input.one-click-input",
-  },
-};
 
 // Injected into MAIN world. Read-only — never clicks anything.
 function readSelectedStakePresetInPage(
@@ -2346,6 +2314,54 @@ async function verifyNativeStakePresetReadOnly(
 // anything on destinations. Runs once when the parent's own native "1 Click
 // Betting" checkbox is confirmed ON — completely independent of hover/ArmedBet.
 // PREP and EXEC downstream only ever read-verify what this already set up.
+/**
+ * Mirror the stake the user picked on the PARENT site onto every destination.
+ *
+ * Native 1-Click bets whatever preset is selected on each page, so the parent's
+ * selection is the amount that actually matters. Mirroring it means the stake is
+ * set once, on the site, rather than kept aligned by hand with each site's own
+ * preset list.
+ *
+ * Only ever clicks an existing preset. A destination that doesn't offer the
+ * parent's amount is reported with the values it does offer and left alone —
+ * writing the value into the site's preset inputs would permanently change the
+ * user's saved presets, and a half-committed write would stake an amount they
+ * never chose.
+ */
+async function syncStakeToDestinations(
+  parentHostname: string,
+  stake: number,
+): Promise<void> {
+  const destinations = (await getArmedBetDestinations()).filter(
+    (d) => d.oneClickEnabled,
+  );
+  if (!destinations.length) return;
+
+  const allTabs = await chrome.tabs.query({});
+
+  for (const dest of destinations) {
+    let hostname: string;
+    try {
+      hostname = new URL(dest.url).hostname;
+    } catch {
+      continue;
+    }
+    if (hostname === parentHostname) continue; // the parent already has it
+
+    const tab = findTabForHostname(allTabs, hostname);
+    if (!tab?.id) {
+      broadcastLog(`[STAKE][SYNC] ${hostname} — no open tab`, "error");
+      continue;
+    }
+
+    const ok = await ensureNativeStakePreset(tab.id, hostname, stake);
+    broadcastLog(
+      `[STAKE][SYNC] ${hostname} ${ok ? "set to" : "could NOT set"} ${stake}`,
+      ok ? "ok" : "error",
+    );
+  }
+}
+
 async function syncOneClickToDestinations(parentHostname: string): Promise<void> {
   const destinations = (await getArmedBetDestinations()).filter((d) => d.oneClickEnabled);
   if (!destinations.length) return;
@@ -3158,6 +3174,19 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     broadcastLog(`[ONECLICK][PARENT] ${hostname} changed=${msg.enabled}`, "info");
     if (msg.enabled && hostname) {
       syncOneClickToDestinations(hostname);
+    }
+  }
+  if (msg.type === "PARENT_STAKE_CHANGED" && sender.tab?.url) {
+    const hostname = (() => {
+      try {
+        return new URL(sender.tab!.url!).hostname;
+      } catch {
+        return "";
+      }
+    })();
+    if (hostname && typeof msg.stake === "number") {
+      broadcastLog(`[STAKE][PARENT] ${hostname} selected=${msg.stake}`, "info");
+      syncStakeToDestinations(hostname, msg.stake);
     }
   }
   if (msg.type === "TEST_SIGNAL") {
