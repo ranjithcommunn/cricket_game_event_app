@@ -357,3 +357,38 @@ export const ONE_CLICK_CHECKBOX_SELECTORS: Record<string, string> = {
   // Confirmed identical DOM on khelking.buzz too.
   "khelking.buzz": '.one-click-betting-text input[type="checkbox"]',
 };
+
+// ── Native stake-preset adapter — per-domain, confirmed DOM only ──────────────
+// The site's native 1-Click mode bets whatever preset (100/500/1,000/5,000) is
+// currently selected on the page, independent of our own SiteConfig.stake.
+// Domains are NOT inferred from one another even when their UI looks identical —
+// each entry requires its own confirmed DOM capture.
+export interface StakePresetAdapter {
+  itemSelector: string; // each preset's wrapper element
+  selectedClass: string; // class applied to the wrapper when that preset is active
+  valueSelector: string; // element (relative to wrapper) holding the numeric stake
+}
+
+export const STAKE_PRESET_ADAPTERS: Record<string, StakePresetAdapter> = {
+  // Confirmed from mahakal365.com DOM: <div class="one-click-input-ctn">
+  //   <div class="selected"><input class="one-click-input" value="100"></div>
+  //   <div class=""><input class="one-click-input" value="500"></div> ...
+  "www.mahakal365.com": {
+    itemSelector: ".one-click-input-ctn > div",
+    selectedClass: "selected",
+    valueSelector: "input.one-click-input",
+  },
+  // Confirmed identical DOM on khelking.buzz too.
+  "khelking.buzz": {
+    itemSelector: ".one-click-input-ctn > div",
+    selectedClass: "selected",
+    valueSelector: "input.one-click-input",
+  },
+  // Confirmed identical DOM on www.vipking.site too.
+  "www.vipking.site": {
+    itemSelector: ".one-click-input-ctn > div",
+    selectedClass: "selected",
+    valueSelector: "input.one-click-input",
+  },
+};
+
