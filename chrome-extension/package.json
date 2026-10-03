@@ -3,8 +3,8 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "build": "webpack --mode production",
-    "dev": "webpack --mode development --watch"
+    "build": "node init && webpack --mode production",
+    "dev": "node init && webpack --mode development --watch"
   },
   "dependencies": {
     "socket.io-client": "^4.7.5"

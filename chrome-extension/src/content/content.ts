@@ -1,4 +1,4 @@
-import { ONE_CLICK_CHECKBOX_SELECTORS } from '../shared/selectors';
+import { ONE_CLICK_CHECKBOX_SELECTORS, STAKE_PRESET_ADAPTERS } from '../shared/selectors';
 
 // Keep service worker alive
 const port = chrome.runtime.connect({ name: 'keepAlive' });
@@ -358,7 +358,10 @@ function computeIsParentSite(siteConfigs: unknown): boolean {
 
 chrome.storage.local.get('siteConfigs').then(({ siteConfigs }) => {
   isParentSite = computeIsParentSite(siteConfigs);
-  if (isParentSite) setupParentOneClickWatcher();
+  if (isParentSite) {
+    setupParentOneClickWatcher();
+    setupParentStakeWatcher();
+  }
 });
 
 // Keep isParentSite live if the popup toggles it while this page stays open.
@@ -372,6 +375,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
     clearArmedVisuals();
   } else {
     setupParentOneClickWatcher();
+    setupParentStakeWatcher();
   }
 });
 
@@ -428,6 +432,92 @@ function setupParentOneClickWatcher(): void {
   });
 
   checkAndReport(); // establish/report baseline — if already checked, sync should still happen
+}
+
+// ── Parent stake watcher ──────────────────────────────────────────────────────
+// The site's native 1-Click mode bets whichever preset is selected on the page,
+// so the stake the user picks on the PARENT is the one that actually matters.
+// Mirroring it to the destinations means the user sets the stake once, on the
+// site, instead of keeping a second number in our settings aligned with each
+// site's own preset list.
+//
+// Reads the selection only — never writes to the site's preset inputs.
+// Overwriting those would permanently change the user's own saved presets, and
+// a half-committed write would mean betting an amount they never chose.
+
+let parentStakeWatcherStarted = false;
+let lastKnownParentStake: number | null = null;
+
+/**
+ * Currently selected preset on this page, or null.
+ *
+ * Returns null in two different situations the caller must not confuse:
+ * nothing is selected, and the row is in edit mode. In edit mode the site
+ * drops the selected class from every wrapper and makes the inputs editable
+ * (confirmed on khelking.buzz), so a reading taken then means "unknown", not
+ * "the user deselected everything".
+ */
+function readParentSelectedStake(): { stake: number | null; editing: boolean } {
+  const adapter = STAKE_PRESET_ADAPTERS[location.hostname];
+  if (!adapter) return { stake: null, editing: false };
+
+  const items = Array.from(document.querySelectorAll(adapter.itemSelector));
+  if (!items.length) return { stake: null, editing: false };
+
+  const editing = items.some((el) => {
+    const input = el.querySelector(adapter.valueSelector) as HTMLInputElement | null;
+    return !!input && getComputedStyle(input).pointerEvents !== 'none';
+  }) && !items.some((el) => el.classList.contains(adapter.selectedClass));
+
+  const selected = items.find((el) => el.classList.contains(adapter.selectedClass));
+  if (!selected) return { stake: null, editing };
+
+  const valueEl = selected.querySelector(adapter.valueSelector) as HTMLInputElement | null;
+  if (!valueEl) return { stake: null, editing };
+
+  const num = parseFloat(valueEl.value.replace(/,/g, ''));
+  return { stake: isNaN(num) ? null : num, editing };
+}
+
+function setupParentStakeWatcher(): void {
+  if (parentStakeWatcherStarted) return; // idempotent — never attach twice
+  const adapter = STAKE_PRESET_ADAPTERS[location.hostname];
+  if (!adapter) return; // no confirmed adapter for this domain — do nothing
+
+  parentStakeWatcherStarted = true;
+
+  function checkAndReport(): void {
+    const { stake, editing } = readParentSelectedStake();
+    // Don't broadcast while the row is mid-edit: the selection is genuinely
+    // absent then, and syncing it would push a meaningless value to every
+    // destination.
+    if (editing || stake === null) return;
+    if (stake === lastKnownParentStake) return;
+    lastKnownParentStake = stake;
+    console.log(`[STAKE][PARENT] ${location.hostname} selected=${stake}`);
+    chrome.runtime.sendMessage({
+      type: 'PARENT_STAKE_CHANGED',
+      stake,
+    }).catch(() => {});
+  }
+
+  document.addEventListener('click', () => {
+    // After the site has applied its own selected class.
+    setTimeout(checkAndReport, 120);
+  }, true);
+
+  const container =
+    (document.querySelector(adapter.itemSelector) as HTMLElement | null)?.closest(
+      '.one-click-betting-container',
+    ) ?? document.body;
+  new MutationObserver(() => checkAndReport()).observe(container, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['class', 'value'],
+  });
+
+  checkAndReport(); // baseline
 }
 
 // ── Visual feedback: badge + highlight (extension-prefixed, isolated) ─────────
