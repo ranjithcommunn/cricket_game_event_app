@@ -7,6 +7,7 @@ import {
   DEFAULT_SETTINGS,
   buildSiteMarketUrl,
   ONE_CLICK_CHECKBOX_SELECTORS,
+  STAKE_PRESET_ADAPTERS,
 } from "../shared/selectors";
 import { UserSettings } from "../shared/types";
 
@@ -366,7 +367,8 @@ async function handleSignal(direction: "up" | "down") {
         }
         broadcastLog(
           `Place Bet: button not found on ${hostname}` +
-            (firstReadyAt === null ? "" : " — fired without it"),
+            (firstReadyAt === null ? "" : " — fired without it") +
+            (lastPlaceBetDiag ? ` | ${lastPlaceBetDiag}` : ""),
           "error",
         );
         return null;
@@ -737,6 +739,10 @@ function runDismissWatcher(dismissSelectors: string[]) {
 // Find the Place Bet button and return its screen coordinates.
 // Fills stake, force-enables button, and checks visibility in one IPC call.
 // Returns null if button not visible yet — caller should retry.
+// Why the most recent findPlaceBetPosition found nothing. Module-level so the
+// three existing call sites keep their { x, y } | null contract.
+let lastPlaceBetDiag = "";
+
 async function findPlaceBetPosition(
   tabId: number,
   buttonSelectors: string[],
@@ -787,6 +793,10 @@ async function findPlaceBetPosition(
             stakeEl.dispatchEvent(new Event("change", { bubbles: true }));
           }
         }
+        // Why nothing matched, for when it doesn't. Kept short: this is
+        // broadcast to the log panel.
+        const diag: string[] = [];
+
         for (const sel of btnSels) {
           // "text:Exact Label" is a last-resort fallback for buttons with no
           // usable class/id (e.g. plain Tailwind utility classes) — matched by
@@ -797,8 +807,15 @@ async function findPlaceBetPosition(
                 (b) => (b.textContent ?? "").trim() === sel.slice(5),
               )
             : Array.from(document.querySelectorAll(sel));
+          if (!ms.length) continue;
+
+          let hidden = 0;
+          let covered = 0;
           for (let i = 0; i < ms.length; i++) {
-            if (!isVisible(ms[i])) continue;
+            if (!isVisible(ms[i])) {
+              hidden++;
+              continue;
+            }
             const btn = ms[i] as HTMLButtonElement;
             btn.disabled = false;
             btn.classList.remove("disabled", "disable");
@@ -806,17 +823,36 @@ async function findPlaceBetPosition(
             const x = Math.round(r.left + r.width / 2);
             const y = Math.round(r.top + r.height / 2);
             const top = document.elementFromPoint(x, y);
-            if (top && !btn.contains(top) && top !== btn) return null;
-            return { x, y };
+            if (top && !btn.contains(top) && top !== btn) {
+              // Something is sitting on top of this button. Previously this
+              // returned null and abandoned the whole search, so a single
+              // obscured candidate — a toast, the marquee banner, any overlay
+              // — made every remaining match and selector unreachable and the
+              // button was reported missing. Skip this one and keep looking.
+              covered++;
+              if (covered <= 2) {
+                diag.push(
+                  `${sel}[${i}] covered by ${top.tagName}.${String(top.className || "").slice(0, 25)}`,
+                );
+              }
+              continue;
+            }
+            return { pos: { x, y }, diag: "" };
           }
+          diag.push(`${sel}: ${ms.length} match, ${hidden} hidden, ${covered} covered`);
         }
-        return null;
+        return {
+          pos: null,
+          diag: diag.length ? diag.slice(0, 4).join(" | ") : "no selector matched anything",
+        };
       },
       args: [buttonSelectors, amountSelectors, stake],
     })
     .catch(() => null);
 
-  return (posResult as any)?.[0]?.result ?? null;
+  const out = (posResult as any)?.[0]?.result ?? null;
+  lastPlaceBetDiag = out?.diag ?? "no result from page";
+  return out?.pos ?? null;
 }
 
 // Fire a trusted CDP mouse click at the given screen coordinates.
@@ -1824,9 +1860,14 @@ async function prepArmedBet(armedBet: ArmedBet): Promise<void> {
     // we only READ current state and fail closed if it isn't already correct.
     let oneClickVerified = true;
     let stakeVerified = true;
+    let stakeCurrent: number | null = null;
+    let stakeAvailable: number[] = [];
     if (dest.oneClickEnabled) {
       oneClickVerified = await ensureNativeOneClickEnabled(tab.id, hostname, false);
-      stakeVerified = (await verifyNativeStakePresetReadOnly(tab.id, hostname, dest.stake)).verified;
+      const stakeInfo = await verifyNativeStakePresetReadOnly(tab.id, hostname, dest.stake);
+      stakeVerified = stakeInfo.verified;
+      stakeCurrent = stakeInfo.current;
+      stakeAvailable = stakeInfo.available;
     }
 
     const result = await chrome.scripting
@@ -1849,7 +1890,17 @@ async function prepArmedBet(armedBet: ArmedBet): Promise<void> {
       continue;
     }
     if (dest.oneClickEnabled && !stakeVerified) {
-      broadcastLog(`[PREP] ${hostname} STAKE_MISMATCH | ${armedBet.name} | expected stake ${dest.stake}`, "error");
+      // Distinguish "the site is on a different preset" from "the configured
+      // stake isn't offered here at all" — the latter can never succeed by
+      // retrying, it needs the configured amount changed.
+      const notOffered = stakeAvailable.length > 0 && !stakeAvailable.includes(dest.stake);
+      broadcastLog(
+        `[PREP] ${hostname} STAKE_MISMATCH | ${armedBet.name} | expected ${dest.stake}, selected ${stakeCurrent ?? "?"}` +
+          (notOffered
+            ? ` — ${dest.stake} is NOT a preset here, available: ${stakeAvailable.join(", ")}`
+            : ""),
+        "error",
+      );
       continue;
     }
 
@@ -2079,57 +2130,34 @@ async function ensureNativeOneClickEnabled(
   return r.checkedAfter;
 }
 
-// ── Native stake-preset adapter — per-domain, confirmed DOM only ──────────────
-// The site's native 1-Click mode bets whatever preset (100/500/1,000/5,000) is
-// currently selected on the page, independent of our own SiteConfig.stake.
-// Domains are NOT inferred from one another even when their UI looks identical —
-// each entry requires its own confirmed DOM capture.
-interface StakePresetAdapter {
-  itemSelector: string; // each preset's wrapper element
-  selectedClass: string; // class applied to the wrapper when that preset is active
-  valueSelector: string; // element (relative to wrapper) holding the numeric stake
-}
-
-const STAKE_PRESET_ADAPTERS: Record<string, StakePresetAdapter> = {
-  // Confirmed from mahakal365.com DOM: <div class="one-click-input-ctn">
-  //   <div class="selected"><input class="one-click-input" value="100"></div>
-  //   <div class=""><input class="one-click-input" value="500"></div> ...
-  "www.mahakal365.com": {
-    itemSelector: ".one-click-input-ctn > div",
-    selectedClass: "selected",
-    valueSelector: "input.one-click-input",
-  },
-  // Confirmed identical DOM on khelking.buzz too.
-  "khelking.buzz": {
-    itemSelector: ".one-click-input-ctn > div",
-    selectedClass: "selected",
-    valueSelector: "input.one-click-input",
-  },
-  // Confirmed identical DOM on www.vipking.site too.
-  "www.vipking.site": {
-    itemSelector: ".one-click-input-ctn > div",
-    selectedClass: "selected",
-    valueSelector: "input.one-click-input",
-  },
-};
 
 // Injected into MAIN world. Read-only — never clicks anything.
 function readSelectedStakePresetInPage(
   itemSelector: string,
   selectedClass: string,
   valueSelector: string,
-): { controlFound: boolean; selected: number | null } {
+): { controlFound: boolean; selected: number | null; available: number[] } {
   const items = Array.from(document.querySelectorAll(itemSelector));
-  if (!items.length) return { controlFound: false, selected: null };
+  if (!items.length) return { controlFound: false, selected: null, available: [] };
+
+  // Every preset the site offers, so a mismatch can say whether the configured
+  // stake was even selectable rather than just reporting "mismatch".
+  const available = items
+    .map((el) => {
+      const v = el.querySelector(valueSelector) as HTMLInputElement | null;
+      if (!v) return NaN;
+      return parseFloat(v.value.replace(/,/g, ""));
+    })
+    .filter((n) => !isNaN(n));
 
   const selectedItem = items.find((el) => el.classList.contains(selectedClass));
-  if (!selectedItem) return { controlFound: true, selected: null };
+  if (!selectedItem) return { controlFound: true, selected: null, available };
 
   const valueEl = selectedItem.querySelector(valueSelector) as HTMLInputElement | null;
-  if (!valueEl) return { controlFound: true, selected: null };
+  if (!valueEl) return { controlFound: true, selected: null, available };
 
   const num = parseFloat(valueEl.value.replace(/,/g, ""));
-  return { controlFound: true, selected: isNaN(num) ? null : num };
+  return { controlFound: true, selected: isNaN(num) ? null : num, available };
 }
 
 // Injected into MAIN world. PREP-only — clicks the preset matching targetStake
@@ -2139,7 +2167,13 @@ async function selectStakePresetInPage(
   selectedClass: string,
   valueSelector: string,
   targetStake: number,
-): Promise<{ controlFound: boolean; before: number | null; after: number | null; clicked: boolean }> {
+): Promise<{
+  controlFound: boolean;
+  before: number | null;
+  after: number | null;
+  clicked: boolean;
+  available: number[];
+}> {
   function readSelected(): number | null {
     const items = Array.from(document.querySelectorAll(itemSelector));
     const sel = items.find((el) => el.classList.contains(selectedClass));
@@ -2151,7 +2185,16 @@ async function selectStakePresetInPage(
   }
 
   const items = Array.from(document.querySelectorAll(itemSelector)) as HTMLElement[];
-  if (!items.length) return { controlFound: false, before: null, after: null, clicked: false };
+  if (!items.length)
+    return { controlFound: false, before: null, after: null, clicked: false, available: [] };
+
+  const available = items
+    .map((el) => {
+      const v = el.querySelector(valueSelector) as HTMLInputElement | null;
+      if (!v) return NaN;
+      return parseFloat(v.value.replace(/,/g, ""));
+    })
+    .filter((n) => !isNaN(n));
 
   const before = readSelected();
   let clicked = false;
@@ -2163,6 +2206,10 @@ async function selectStakePresetInPage(
       const num = parseFloat(valueEl.value.replace(/,/g, ""));
       return num === targetStake;
     });
+    // No match means the configured stake is not one of this site's presets.
+    // Deliberately does not fall back to a nearby value — substituting a
+    // different amount would place a bet the user never asked for. The caller
+    // reports what IS available instead.
     if (targetItem) {
       targetItem.click();
       clicked = true;
@@ -2171,7 +2218,7 @@ async function selectStakePresetInPage(
   }
 
   const after = readSelected();
-  return { controlFound: true, before, after, clicked };
+  return { controlFound: true, before, after, clicked, available };
 }
 
 // PREP-only: select + verify the configured stake preset. Returns true only when
@@ -2197,11 +2244,29 @@ async function ensureNativeStakePreset(
     .catch(() => null);
 
   const r = result?.[0]?.result as
-    | { controlFound: boolean; before: number | null; after: number | null; clicked: boolean }
+    | {
+        controlFound: boolean;
+        before: number | null;
+        after: number | null;
+        clicked: boolean;
+        available: number[];
+      }
     | undefined;
 
   if (!r || !r.controlFound) {
     broadcastLog(`[STAKE] ${hostname} preset control not found`, "error");
+    return false;
+  }
+
+  // The common cause of a stake never applying: the configured amount simply
+  // isn't one of the buttons this site offers, so nothing was clickable and it
+  // stayed on whatever was already selected. Say so, rather than reporting a
+  // bare mismatch that looks like a bug in the click.
+  if (!r.clicked && r.before !== targetStake && !r.available.includes(targetStake)) {
+    broadcastLog(
+      `[STAKE] ${hostname} ${targetStake} is not a preset on this site — available: ${r.available.join(", ") || "none"} (still on ${r.before ?? "?"}). Set the stake to one of these.`,
+      "error",
+    );
     return false;
   }
 
@@ -2221,9 +2286,9 @@ async function verifyNativeStakePresetReadOnly(
   tabId: number,
   hostname: string,
   targetStake: number,
-): Promise<{ verified: boolean; current: number | null }> {
+): Promise<{ verified: boolean; current: number | null; available: number[] }> {
   const adapter = STAKE_PRESET_ADAPTERS[hostname];
-  if (!adapter) return { verified: false, current: null };
+  if (!adapter) return { verified: false, current: null, available: [] };
 
   const result = await chrome.scripting
     .executeScript({
@@ -2234,15 +2299,69 @@ async function verifyNativeStakePresetReadOnly(
     })
     .catch(() => null);
 
-  const r = result?.[0]?.result as { controlFound: boolean; selected: number | null } | undefined;
-  if (!r || !r.controlFound) return { verified: false, current: null };
-  return { verified: r.selected === targetStake, current: r.selected };
+  const r = result?.[0]?.result as
+    | { controlFound: boolean; selected: number | null; available: number[] }
+    | undefined;
+  if (!r || !r.controlFound) return { verified: false, current: null, available: [] };
+  return {
+    verified: r.selected === targetStake,
+    current: r.selected,
+    available: r.available ?? [],
+  };
 }
 
 // ── Sync: parent-checkbox-triggered — the ONLY place that enables/selects ─────
 // anything on destinations. Runs once when the parent's own native "1 Click
 // Betting" checkbox is confirmed ON — completely independent of hover/ArmedBet.
 // PREP and EXEC downstream only ever read-verify what this already set up.
+/**
+ * Mirror the stake the user picked on the PARENT site onto every destination.
+ *
+ * Native 1-Click bets whatever preset is selected on each page, so the parent's
+ * selection is the amount that actually matters. Mirroring it means the stake is
+ * set once, on the site, rather than kept aligned by hand with each site's own
+ * preset list.
+ *
+ * Only ever clicks an existing preset. A destination that doesn't offer the
+ * parent's amount is reported with the values it does offer and left alone —
+ * writing the value into the site's preset inputs would permanently change the
+ * user's saved presets, and a half-committed write would stake an amount they
+ * never chose.
+ */
+async function syncStakeToDestinations(
+  parentHostname: string,
+  stake: number,
+): Promise<void> {
+  const destinations = (await getArmedBetDestinations()).filter(
+    (d) => d.oneClickEnabled,
+  );
+  if (!destinations.length) return;
+
+  const allTabs = await chrome.tabs.query({});
+
+  for (const dest of destinations) {
+    let hostname: string;
+    try {
+      hostname = new URL(dest.url).hostname;
+    } catch {
+      continue;
+    }
+    if (hostname === parentHostname) continue; // the parent already has it
+
+    const tab = findTabForHostname(allTabs, hostname);
+    if (!tab?.id) {
+      broadcastLog(`[STAKE][SYNC] ${hostname} — no open tab`, "error");
+      continue;
+    }
+
+    const ok = await ensureNativeStakePreset(tab.id, hostname, stake);
+    broadcastLog(
+      `[STAKE][SYNC] ${hostname} ${ok ? "set to" : "could NOT set"} ${stake}`,
+      ok ? "ok" : "error",
+    );
+  }
+}
+
 async function syncOneClickToDestinations(parentHostname: string): Promise<void> {
   const destinations = (await getArmedBetDestinations()).filter((d) => d.oneClickEnabled);
   if (!destinations.length) return;
@@ -3055,6 +3174,19 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     broadcastLog(`[ONECLICK][PARENT] ${hostname} changed=${msg.enabled}`, "info");
     if (msg.enabled && hostname) {
       syncOneClickToDestinations(hostname);
+    }
+  }
+  if (msg.type === "PARENT_STAKE_CHANGED" && sender.tab?.url) {
+    const hostname = (() => {
+      try {
+        return new URL(sender.tab!.url!).hostname;
+      } catch {
+        return "";
+      }
+    })();
+    if (hostname && typeof msg.stake === "number") {
+      broadcastLog(`[STAKE][PARENT] ${hostname} selected=${msg.stake}`, "info");
+      syncStakeToDestinations(hostname, msg.stake);
     }
   }
   if (msg.type === "TEST_SIGNAL") {
