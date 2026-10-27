@@ -1,6 +1,10 @@
 node_modules/
 .env
 .env.local
+# .env matches only the exact name, so backups and per-stage
+# variants would otherwise be committed with live credentials.
+.env.*
+!.env.example
 .DS_Store
 *.log
 dist/
