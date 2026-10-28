@@ -19,6 +19,8 @@ export interface SideCapture {
   selection: string;
   odds: number | null;
   at: number;
+  /** What the DOM actually said, for auditing a side that looks wrong. */
+  debug?: { tapped: string; matchedOn: string; chain: string };
 }
 
 export interface SlipForSide {
@@ -41,6 +43,7 @@ export type SideResolution =
 
 export type SideUnknownReason =
   | 'no-capture'
+  | 'selection-implausible'
   | 'capture-stale'
   | 'selection-mismatch'
   | 'odds-mismatch'
@@ -48,6 +51,24 @@ export type SideUnknownReason =
   | 'capture-incomplete';
 
 const norm = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+/**
+ * A captured selection must look like a runner, not like the numbers beside
+ * it. The first device run recorded "1868K" — a volume — as the selection,
+ * which would never match any slip.
+ *
+ * Checked here as well as in the page so a regression in the in-page
+ * extractor cannot quietly produce a capture that is then trusted: this is
+ * the layer that decides whether a side may be acted on.
+ */
+const plausibleSelection = (t: string): boolean => {
+  const s = t.trim();
+  if (s.length < 3 || s.length > 60) return false;
+  if (/^[+-]?[\d.,]+\s*[KkMm]?$/.test(s)) return false;
+  if ((s.match(/[A-Za-z]/g) || []).length < 3) return false;
+  if (/^(back|lay|odds|stake|market|min|max)$/i.test(s)) return false;
+  return true;
+};
 
 /**
  * Loose containment, because the slip and the odds cell word the same runner
@@ -75,6 +96,9 @@ export const resolveCapturedSide = (
   // for a long time would otherwise still match an old tap.
   if (nowMs - capture.at > CAPTURE_MAX_AGE_MS) return { side: null, reason: 'capture-stale' };
 
+  if (!plausibleSelection(capture.selection)) {
+    return { side: null, reason: 'selection-implausible' };
+  }
   if (!slip.selection) return { side: null, reason: 'slip-incomplete' };
   if (!selectionsAgree(capture.selection, slip.selection)) {
     return { side: null, reason: 'selection-mismatch' };
@@ -92,6 +116,7 @@ export const resolveCapturedSide = (
 export const describeSideUnknown = (reason: SideUnknownReason): string =>
   ({
     'no-capture': 'no Back/Lay tap was recorded for this slip',
+    'selection-implausible': 'the recorded tap did not capture a runner name (likely a price or volume)',
     'capture-stale': 'the recorded Back/Lay tap is too old to belong to this slip',
     'selection-mismatch': 'the recorded tap was on a different selection',
     'odds-mismatch': 'the recorded tap was at a different price',

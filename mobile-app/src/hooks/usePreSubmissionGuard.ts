@@ -88,7 +88,13 @@ export const readFingerprint = async (
   logAttempt(
     `[${phase}] side=${side ?? 'UNKNOWN'} via=${sideVia} ` +
       `capture={side=${slip?.sideCapture?.side ?? '-'} sel="${slip?.sideCapture?.selection ?? ''}" ` +
-      `odds=${slip?.sideCapture?.odds ?? '-'} via=${slip?.sideCapture?.via ?? '-'}}`,
+      `odds=${slip?.sideCapture?.odds ?? '-'} via=${slip?.sideCapture?.via ?? '-'}}` +
+      // The DOM the side was derived from. Without this a wrong side is
+      // indistinguishable from a right one in the log.
+      (slip?.sideCapture?.debug
+        ? ` dom={tapped="${slip.sideCapture.debug.tapped}" matchedOn="${slip.sideCapture.debug.matchedOn}" ` +
+          `chain=${slip.sideCapture.debug.chain}}`
+        : ''),
   );
 
   logAttempt(

@@ -1271,14 +1271,34 @@ export const buildSideCaptureScript = (requestId: string): string => `
       return null;
     }
 
-    // The runner name: nearest row-ish ancestor's first text line.
+    // A runner name, as opposed to the numbers that surround it.
+    //
+    // Rejecting "purely numeric" text is not enough: the volume beside each
+    // price reads "1868K", "166K", "9K", which contains a letter and so passed
+    // that test, and a capture whose selection is a volume can never match the
+    // slip. A name must therefore carry real letters and must not be a bare
+    // number with a magnitude suffix or a signed P&L figure.
+    function looksLikeName(t) {
+      if (!t || t.length < 3 || t.length > 60) return false;
+      if (/^[\\d.,%+\\-\\s]+$/.test(t)) return false;          // 1.67, -62.00
+      if (/^[+-]?[\\d.,]+\\s*[KkMm]$/.test(t)) return false;     // 1868K, 2.4M
+      if (/^[+-][\\d.,]+$/.test(t)) return false;                // +100, -62
+      var letters = (t.match(/[A-Za-z]/g) || []).length;
+      if (letters < 3) return false;                           // needs real words
+      // Reject the column headings themselves: they sit in the same subtree
+      // and would otherwise be taken as the runner.
+      if (/^(back|lay|odds|stake|market|min|max)$/i.test(t)) return false;
+      return true;
+    }
+
     function selectionFor(el) {
       for (var n = el, d = 0; n && d < 8; n = n.parentElement, d++) {
         var t = (n.innerText || '');
         if (!t) continue;
-        var first = clean(t.split(/\\n+/)[0] || '');
-        if (first && first.length >= 3 && first.length <= 60 && !/^[\\d.,%+\\-\\s]+$/.test(first)) {
-          return first;
+        var lines = t.split(/\\n+/);
+        for (var i = 0; i < lines.length; i++) {
+          var cand = clean(lines[i]);
+          if (looksLikeName(cand)) return cand;
         }
       }
       return '';
@@ -1296,12 +1316,29 @@ export const buildSideCaptureScript = (requestId: string): string => `
         var cellText = clean(hit.node.innerText || el.innerText || '');
         var priceM = cellText.match(/\\b(\\d{1,3}(?:\\.\\d{1,2})?)\\b/);
 
+        // Keep the raw evidence. The side is the one field whose wrongness
+        // would be invisible in the result, so the attributes and classes it
+        // was derived from are recorded for audit rather than trusted blind.
+        var chain = [];
+        for (var cn = el, cd = 0; cn && cd < 6; cn = cn.parentElement, cd++) {
+          chain.push(
+            (cn.tagName || '?').toLowerCase() +
+            (cn.className && typeof cn.className === 'string' ? '.' + cn.className.trim().slice(0, 60) : '') +
+            (cn.getAttribute && cn.getAttribute('data-odd-type') ? '[data-odd-type=' + cn.getAttribute('data-odd-type') + ']' : '')
+          );
+        }
+
         window.__cricketSideCapture = {
           side: hit.side,
           via: hit.via,
           selection: selectionFor(el),
           odds: priceM ? parseFloat(priceM[1]) : null,
-          at: Date.now()
+          at: Date.now(),
+          debug: {
+            tapped: clean((el.innerText || '').slice(0, 40)),
+            matchedOn: (hit.node.className && typeof hit.node.className === 'string') ? hit.node.className.slice(0, 80) : '',
+            chain: chain.join(' < ')
+          }
         };
       } catch (e) { /* a capture failure must never break the page */ }
     }, true); // capture phase: runs before the site's own handler can stop it

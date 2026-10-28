@@ -91,3 +91,30 @@ describe('BACK/LAY capture resolution', () => {
       .toEqual({ side: null, reason: 'odds-mismatch' });
   });
 });
+
+/**
+ * The first device run captured "1868K" — the volume printed beside the price —
+ * as the selection. A capture like that can never match a slip, so it must be
+ * rejected as unusable rather than merely failing to match.
+ */
+describe('implausible captured selections', () => {
+  const slipWI = { selection: 'West Indies', odds: 3.65 };
+
+  it.each(['1868K', '166K', '9K', '1.67', '-62.00', '+100', '2.4M'])(
+    'rejects %s as a selection',
+    (bad) => {
+      expect(resolveCapturedSide(cap({ selection: bad, odds: 3.65 }), slipWI, NOW))
+        .toEqual({ side: null, reason: 'selection-implausible' });
+    },
+  );
+
+  it.each(['Back', 'Lay', 'Odds', 'Stake'])('rejects the column heading %s', (bad) => {
+    expect(resolveCapturedSide(cap({ selection: bad, odds: 3.65 }), slipWI, NOW))
+      .toEqual({ side: null, reason: 'selection-implausible' });
+  });
+
+  it.each(['West Indies', 'Bangladesh', 'The Draw'])('accepts the runner name %s', (good) => {
+    expect(resolveCapturedSide(cap({ selection: good, odds: 3.65 }), { selection: good, odds: 3.65 }, NOW).side)
+      .toBe('BACK');
+  });
+});
