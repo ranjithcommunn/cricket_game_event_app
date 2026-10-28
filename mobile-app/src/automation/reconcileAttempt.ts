@@ -44,12 +44,23 @@ const selectionMatches = (bet: ParsedBet, selection: string | null): boolean => 
 
 export const reconcile = async (attempt: BetAttempt): Promise<Reconciliation> => {
   const result = await readOpenBets();
-  const read = result.data as { bets: ParsedBet[]; listFound: boolean } | undefined;
+  const read = result.data as { bets: ParsedBet[]; listFound: boolean; viewOpen?: boolean } | undefined;
 
   if (!result.success || !read) {
     return {
       status: 'UNKNOWN',
       summary: `Could not read the bet list (${result.message}). Check the site directly.`,
+      bet: null,
+      cancellable: false,
+    };
+  }
+
+  if (!read.viewOpen) {
+    // Nothing that looks like a bets view is rendered, so there is nothing to
+    // conclude from. Saying "not placed" here would be plainly wrong.
+    return {
+      status: 'UNKNOWN',
+      summary: 'Open the site\u2019s OPEN BETS view first, then tap Check bet status again.',
       bet: null,
       cancellable: false,
     };

@@ -838,6 +838,13 @@ export const buildReadOpenBetsScript = (requestId: string): string => `
       if (!/\\d+\\.\\d{1,2}/.test(t)) continue;
       if (!/\\b\\d{2,}\\b/.test(t)) continue;
       if (!/matched|unmatched|back|lay|stake|odds|bet/i.test(t)) continue;
+      // Exclude the bet SLIP and live market rows. The slip looks very much
+      // like a placed bet - same selection, same price, same stake - but it is
+      // an unsubmitted form, and reporting it as a placed bet would tell the
+      // user a bet exists when it may not. A slip carries a place/clear
+      // control or an editable amount; a market row carries a price button.
+      if (/place\\s*bet|min stake|max stake|edit stake|clear|being processed|please wait/i.test(t)) continue;
+      if (el.querySelector('input:not([readonly]):not([disabled]), textarea')) continue;
       // keep the innermost: skip if this element contains an already-kept row
       var containsKept = false;
       for (var k = 0; k < rows.length; k++) { if (el.contains(rows[k]._el)) { containsKept = true; break; } }
@@ -882,10 +889,15 @@ export const buildReadOpenBetsScript = (requestId: string): string => `
       });
     }
 
+    // Does the page even show a bets view right now? Distinguishes "no bets"
+    // from "the open-bets panel is not open", which mean very different things.
+    var pageText = (document.body ? document.body.innerText : '') || '';
+    var viewOpen = /open bets|my bets|unmatched|matched/i.test(pageText);
+
     post({
       success: true,
-      message: 'read ' + bets.length + ' bet row(s)',
-      data: { bets: bets, listFound: bets.length > 0, pageUrl: location.href }
+      message: 'read ' + bets.length + ' bet row(s)' + (viewOpen ? '' : ' (no open-bets view on screen)'),
+      data: { bets: bets, listFound: bets.length > 0, viewOpen: viewOpen, pageUrl: location.href }
     });
   } catch (e) {
     post({ success: false, message: 'read failed: ' + (e && e.message ? e.message : String(e)) });

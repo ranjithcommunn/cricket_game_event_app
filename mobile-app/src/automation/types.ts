@@ -66,6 +66,8 @@ export interface BetSlipRead {
 
 export interface OpenBetsRead {
   bets: ParsedBet[];
+  /** Whether a bets view is actually on screen right now. */
+  viewOpen?: boolean;
   /** False when no recognisable bet list was found at all. */
   listFound: boolean;
   pageUrl: string;
