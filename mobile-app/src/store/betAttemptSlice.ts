@@ -36,6 +36,15 @@ export interface BetAttempt {
    * consumed, so an aborted attempt can never be resurrected.
    */
   signalTimestamp: string | null;
+  /**
+   * What the bet slip said at click time. Stake alone cannot identify the bet
+   * afterwards — someone who always stakes the same amount produces a list of
+   * indistinguishable rows, and reconciliation then has to refuse to act.
+   * Null when the slip could not be read; callers must fall back to stake and
+   * accept the weaker match rather than inventing one.
+   */
+  selection: string | null;
+  odds: number | null;
 }
 
 interface BetAttemptState {
@@ -66,9 +75,11 @@ const betAttemptSlice = createSlice({
         direction: Direction;
         stake: number;
         signalTimestamp: string | null;
+        selection?: string | null;
+        odds?: number | null;
       }>,
     ) {
-      const { id, direction, stake, signalTimestamp } = action.payload;
+      const { id, direction, stake, signalTimestamp, selection, odds } = action.payload;
       state.current = {
         id,
         createdAt: Date.now(),
@@ -76,6 +87,8 @@ const betAttemptSlice = createSlice({
         direction,
         stake,
         signalTimestamp,
+        selection: selection ?? null,
+        odds: odds ?? null,
       };
       if (signalTimestamp) {
         state.consumedSignalTimestamps.push(signalTimestamp);

@@ -58,6 +58,12 @@ export interface ParsedBet {
   rowText: string;
 }
 
+export interface BetSlipRead {
+  selection: string;
+  odds: number | null;
+  slipText: string;
+}
+
 export interface OpenBetsRead {
   bets: ParsedBet[];
   /** False when no recognisable bet list was found at all. */

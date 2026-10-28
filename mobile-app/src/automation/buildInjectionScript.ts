@@ -946,3 +946,70 @@ export const buildCancelBetScript = (requestId: string, cancelSelector: string):
 })();
 true;
 `;
+
+/**
+ * Read the open bet slip's own details, so an attempt can be fingerprinted by
+ * what it actually bet on rather than by stake alone.
+ *
+ * Must run BEFORE the Place Bet click: most sites clear or collapse the slip
+ * once the bet is away, and afterwards there is nothing left to read.
+ *
+ * Read-only.
+ */
+export const buildReadBetSlipScript = (requestId: string): string => `
+(function() {
+  function post(payload) {
+    window.ReactNativeWebView.postMessage(JSON.stringify(Object.assign({
+      source: 'cricket-signal-automation',
+      requestId: ${JSON.stringify(requestId)}
+    }, payload)));
+  }
+  function clean(s) { return (s || '').replace(/\\s+/g, ' ').trim(); }
+  function visible(el) {
+    if (!el || !el.getBoundingClientRect) return false;
+    var r = el.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) return false;
+    var st = window.getComputedStyle(el);
+    return st.visibility !== 'hidden' && st.display !== 'none';
+  }
+  try {
+    // The slip is the smallest visible block that holds both a price and a
+    // Place Bet control.
+    var best = null, bestLen = 1e9;
+    var all = document.querySelectorAll('div, section, form, table');
+    for (var i = 0; i < all.length; i++) {
+      var el = all[i];
+      if (!visible(el)) continue;
+      var t = clean(el.innerText || '');
+      if (t.length < 15 || t.length > 1200) continue;
+      if (!/place\\s*bet/i.test(t)) continue;
+      if (!/\\d+\\.\\d{1,2}/.test(t)) continue;
+      if (t.length < bestLen) { best = el; bestLen = t.length; }
+    }
+    if (!best) { post({ success: false, message: 'no bet slip visible' }); return; }
+
+    var text = clean(best.innerText || '');
+    // Odds: prefer a value shown next to an "@" or in an odds field.
+    var oddsM = text.match(/@\\s*(\\d{1,3}(?:\\.\\d{1,2})?)/) || text.match(/\\b(\\d{1,3}\\.\\d{1,2})\\b/);
+    // Selection: the first line that is not a number or a known label.
+    var selection = '';
+    var lines = (best.innerText || '').split(/\\n+/);
+    for (var j = 0; j < lines.length; j++) {
+      var L = clean(lines[j]);
+      if (!L || L.length < 3 || L.length > 70) continue;
+      if (/^[\\d.,+\\-\\s]+$/.test(L)) continue;
+      if (/odd value|amount|place bet|stake|clear|min|max|edit|processed|please wait|profit/i.test(L)) continue;
+      selection = L;
+      break;
+    }
+    post({
+      success: true,
+      message: 'slip read',
+      data: { selection: selection, odds: oddsM ? parseFloat(oddsM[1]) : null, slipText: text.slice(0, 200) }
+    });
+  } catch (e) {
+    post({ success: false, message: 'slip read failed: ' + (e && e.message ? e.message : String(e)) });
+  }
+})();
+true;
+`;

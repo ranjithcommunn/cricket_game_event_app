@@ -27,6 +27,21 @@ export interface Reconciliation {
 const stakeMatches = (bet: ParsedBet, stake: number): boolean =>
   bet.stake != null && Math.abs(bet.stake - stake) < 0.01;
 
+/** Odds move between placing and reading; allow a tick either way. */
+const oddsMatches = (bet: ParsedBet, odds: number | null): boolean =>
+  odds == null || bet.odds == null || Math.abs(bet.odds - odds) < 0.06;
+
+/** Loose containment both ways: the row and the slip rarely word it identically. */
+const selectionMatches = (bet: ParsedBet, selection: string | null): boolean => {
+  if (!selection) return true;
+  const a = selection.toLowerCase().replace(/[^a-z ]/g, '').trim();
+  const b = (bet.selection + ' ' + bet.rowText).toLowerCase();
+  if (!a) return true;
+  // Match on the longest word, which is the distinguishing one ("bangladesh").
+  const word = a.split(/\s+/).sort((x, y) => y.length - x.length)[0] ?? '';
+  return word.length >= 4 ? b.includes(word) : b.includes(a);
+};
+
 export const reconcile = async (attempt: BetAttempt): Promise<Reconciliation> => {
   const result = await readOpenBets();
   const read = result.data as { bets: ParsedBet[]; listFound: boolean } | undefined;
@@ -50,7 +65,19 @@ export const reconcile = async (attempt: BetAttempt): Promise<Reconciliation> =>
     };
   }
 
-  const candidates = read.bets.filter((b) => stakeMatches(b, attempt.stake));
+  // Narrow progressively: stake, then what was actually bet on. Stake alone
+  // cannot separate bets from someone who always stakes the same amount, which
+  // is what forced reconciliation to abstain on the first real device run.
+  const byStake = read.bets.filter((b) => stakeMatches(b, attempt.stake));
+  const byFingerprint = byStake.filter(
+    (b) => selectionMatches(b, attempt.selection) && oddsMatches(b, attempt.odds),
+  );
+  // Only accept the narrower set if it actually resolved something; falling
+  // back keeps a failed slip read from hiding a bet we did find.
+  const candidates = byFingerprint.length > 0 && byFingerprint.length < byStake.length
+    ? byFingerprint
+    : byStake;
+  const narrowed = candidates !== byStake;
 
   if (candidates.length === 0) {
     return {
@@ -73,12 +100,13 @@ export const reconcile = async (attempt: BetAttempt): Promise<Reconciliation> =>
   }
 
   const bet = candidates[0]!;
+  const how = narrowed ? 'matched on selection and odds' : 'matched on stake only';
   const cancellable = bet.matched === false && !!bet.cancelSelector;
 
   if (bet.matched === true) {
     return {
       status: 'CONFIRMED_PLACED',
-      summary: `Bet is MATCHED at ${bet.odds ?? '?'} for ${bet.stake}. A matched bet cannot be cancelled.`,
+      summary: `Bet is MATCHED at ${bet.odds ?? '?'} for ${bet.stake} (${how}). A matched bet cannot be cancelled.`,
       bet,
       cancellable: false,
     };

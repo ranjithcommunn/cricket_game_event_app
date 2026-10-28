@@ -2,7 +2,8 @@ import { useEffect, useRef } from 'react';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { useSettingsQuery } from '../api/settingsApi';
 import { SELECTOR_PROFILE_REGISTRY } from '../config/selectorProfiles';
-import { triggerAutomation, fillAmount } from '../automation/automationEngine';
+import { triggerAutomation, fillAmount, readBetSlip } from '../automation/automationEngine';
+import type { BetSlipRead, AutomationResult } from '../automation/types';
 import { setLastTriggerResult } from '../store/signalSlice';
 import { attemptStarted } from '../store/betAttemptSlice';
 import { store } from '../store/store';
@@ -71,6 +72,12 @@ export const useSignalAutomation = (): void => {
 
     console.log('[SIG] firing automation → type:', activeType, '| selectorKey:', selectorKey);
 
+    // Read the slip BEFORE clicking: most sites clear it once the bet is away,
+    // and without it the attempt can only be identified by stake.
+    readBetSlip()
+      .then((slipRes: AutomationResult) => (slipRes.success ? (slipRes.data as BetSlipRead) : null))
+      .catch(() => null)
+      .then((slip: BetSlipRead | null) =>
     triggerAutomation(profile, lastSignal.signal, settings.defaultStake).then((result) => {
       dispatch(setLastTriggerResult(result));
       if (result.success) {
@@ -87,6 +94,8 @@ export const useSignalAutomation = (): void => {
             direction: lastSignal.signal,
             stake: settings.defaultStake,
             signalTimestamp: lastSignal.timestamp,
+            selection: slip?.selection ?? null,
+            odds: slip?.odds ?? null,
           }),
         );
         logAttempt(`attempt=${attemptId} PENDING`);
@@ -106,6 +115,6 @@ export const useSignalAutomation = (): void => {
       } else {
         console.warn('Automation trigger failed:', result.message);
       }
-    });
+    }));
   }, [lastSignal, settings, activeType, dispatch]);
 };

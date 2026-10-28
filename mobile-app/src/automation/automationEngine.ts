@@ -8,6 +8,7 @@ import {
   buildInspectOpenBetsScript,
   buildReadOpenBetsScript,
   buildCancelBetScript,
+  buildReadBetSlipScript,
 } from './buildInjectionScript';
 import { getWebViewRef, measureWebView } from './webviewRefRegistry';
 import { tapAt } from './nativeTap';
@@ -18,6 +19,7 @@ import {
   OpenBetsReport,
   OpenBetsRead,
   CancelResult,
+  BetSlipRead,
 } from './types';
 
 const RESPONSE_TIMEOUT_MS = 5000;
@@ -207,6 +209,23 @@ export const cancelBet = (cancelSelector: string): Promise<AutomationResult> => 
   return runScript(buildCancelBetScript(requestId, cancelSelector), requestId, 8000).then((result) => {
     const data = result.data as CancelResult | undefined;
     console.log(`[OPEN_BETS] cancel result: ${result.message} (${data?.message ?? 'no detail'})`);
+    return result;
+  });
+};
+
+/**
+ * Read the bet slip before clicking Place Bet.
+ *
+ * Fingerprints the attempt by what it is actually betting on. Stake alone is
+ * not enough to find the bet again afterwards: a user who always stakes the
+ * same amount produces a list of identical-looking bets, and reconciliation
+ * then has to refuse to act rather than risk touching the wrong one.
+ */
+export const readBetSlip = (): Promise<AutomationResult> => {
+  const requestId = generateRequestId();
+  return runScript(buildReadBetSlipScript(requestId), requestId, 2500).then((result) => {
+    const slip = result.data as BetSlipRead | undefined;
+    console.log(`[SLIP] ${result.message}` + (slip ? ` → "${slip.selection}" @ ${slip.odds ?? '?'}` : ''));
     return result;
   });
 };
