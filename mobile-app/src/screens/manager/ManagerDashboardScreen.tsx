@@ -83,7 +83,7 @@ const ManagerDashboardScreen: React.FC = () => {
         <FlatList
           data={data?.users ?? []}
           keyExtractor={(u) => u.id}
-          refreshControl={<RefreshControl refreshing={isFetching} onRefresh={refetch} tintColor={colors.accent} />}
+          refreshControl={<RefreshControl refreshing={isFetching} onRefresh={() => void refetch()} tintColor={colors.accent} />}
           contentContainerStyle={styles.list}
           renderItem={({ item }) => <UserCard user={item} />}
           ListEmptyComponent={

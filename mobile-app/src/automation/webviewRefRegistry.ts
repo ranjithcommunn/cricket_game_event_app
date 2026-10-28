@@ -1,17 +1,28 @@
+import type React from 'react';
 import { findNodeHandle, UIManager } from 'react-native';
 import { WebView } from 'react-native-webview';
+
+/**
+ * The imperative handle a mounted WebView exposes.
+ *
+ * react-native-webview 14 made WebView a function component with
+ * useImperativeHandle, so `WebView` is a value, not an instance type, and
+ * cannot be used to type a ref any more. Derive it from the component so this
+ * keeps tracking whatever the library exposes.
+ */
+export type WebViewHandle = React.ComponentRef<typeof WebView>;
 
 // Module-level singleton holding the currently mounted WebView ref — mirrors
 // the backend's io-instance pattern. A ref can't live in Redux (not
 // serializable), so this is the one place automationEngine reaches into to
 // call injectJavaScript on whichever WebView is actually on screen.
-let webviewRef: WebView | null = null;
+let webviewRef: WebViewHandle | null = null;
 
-export const setWebViewRef = (ref: WebView | null): void => {
+export const setWebViewRef = (ref: WebViewHandle | null): void => {
   webviewRef = ref;
 };
 
-export const getWebViewRef = (): WebView | null => webviewRef;
+export const getWebViewRef = (): WebViewHandle | null => webviewRef;
 
 /**
  * Returns the WebView's absolute position on the physical screen (in logical
