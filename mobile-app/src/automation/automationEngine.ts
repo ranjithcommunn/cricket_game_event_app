@@ -2,7 +2,7 @@ import { PixelRatio } from 'react-native';
 import { WebViewMessageEvent } from 'react-native-webview';
 import { SelectorProfile } from '../config/selectorProfiles';
 import { Direction } from '../types';
-import { buildFillAmountScript, buildClickButtonScript } from './buildInjectionScript';
+import { buildFillAmountScript, buildClickButtonScript, buildInspectOpenBetsScript } from './buildInjectionScript';
 import { getWebViewRef, measureWebView } from './webviewRefRegistry';
 import { tapAt } from './nativeTap';
 import { AutomationMessage, AutomationResult, PageDebugMessage } from './types';
@@ -92,7 +92,7 @@ export const handleWebViewMessage = (event: WebViewMessageEvent): void => {
   if (raw.source !== 'cricket-signal-automation') return;
   const parsed = raw as AutomationMessage;
 
-  console.log('[AUTO] webview message:', JSON.stringify(parsed));
+  console.log('[AUTO] webview message:', JSON.stringify(parsed).slice(0, 400));
 
   const pending = pendingRequests.get(parsed.requestId);
   if (!pending) return;
@@ -125,5 +125,37 @@ export const handleWebViewMessage = (event: WebViewMessageEvent): void => {
 
   clearTimeout(pending.timeoutHandle);
   pendingRequests.delete(parsed.requestId);
-  pending.resolve({ success: parsed.success, message: parsed.message });
+  // `data` must be forwarded: the open-bets inspector reports its findings
+  // there, and dropping it would resolve every scan as an empty result.
+  pending.resolve({ success: parsed.success, message: parsed.message, data: parsed.data });
+};
+
+/**
+ * Phase 2, step 1: ask the page what it knows about already-placed bets.
+ *
+ * Read-only. Clicks nothing, cancels nothing. It exists to settle whether
+ * cancellation is possible at all before any of it is built: only an UNMATCHED
+ * bet can be withdrawn, and only through the site's own control.
+ */
+export const inspectOpenBets = (): Promise<AutomationResult> => {
+  const requestId = generateRequestId();
+  console.log('[AUTO] inspectOpenBets → scanning page');
+  return runScript(buildInspectOpenBetsScript(requestId), requestId).then((result) => {
+    const report = result.data;
+    if (!report) {
+      console.log('[OPEN_BETS] no report:', result.message);
+      return result;
+    }
+    console.log(`[OPEN_BETS] url: ${report.pageUrl}`);
+    console.log(`[OPEN_BETS] status words: ${report.statusWords.map((w) => `${w.word}x${w.count}`).join(', ') || 'none'}`);
+    console.log(`[OPEN_BETS] cancel controls: ${report.cancelControls.length}`);
+    report.cancelControls.forEach((c) =>
+      console.log(`[OPEN_BETS]   "${c.label}" visible=${c.visible} disabled=${c.disabled} @ ${c.selector}`),
+    );
+    console.log(`[OPEN_BETS] bet-list candidates: ${report.candidates.length}`);
+    report.candidates.slice(0, 5).forEach((c) =>
+      console.log(`[OPEN_BETS]   rows=${c.rowCount} @ ${c.selector}\n            "${c.sampleText}"`),
+    );
+    return result;
+  });
 };

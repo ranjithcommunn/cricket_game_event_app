@@ -664,3 +664,122 @@ export const buildClickButtonScript = (
 })();
 true;
 `;
+
+/**
+ * Phase 2, step 1: report what the page says about already-placed bets.
+ *
+ * This REPORTS ONLY. It clicks nothing and cancels nothing.
+ *
+ * The question it exists to answer is whether cancellation is possible at all.
+ * On an exchange an UNMATCHED bet can be withdrawn through the site's own
+ * control; a MATCHED one is a live contract and cannot be cancelled by us, by
+ * the site, or by anyone. Device testing showed the exchange accepts the bet
+ * before its "processing" countdown even begins, so interrupting the network
+ * cannot cancel anything — the site's own cancel control is the only remaining
+ * route, and it only exists for unmatched bets.
+ *
+ * Selectors are deliberately NOT assumed. Every site here renders open bets
+ * differently and guessing produced nothing but dead selector lists on the
+ * stake work, so this walks the DOM and reports what is actually present.
+ */
+export const buildInspectOpenBetsScript = (requestId: string): string => `
+(function() {
+  function post(payload) {
+    window.ReactNativeWebView.postMessage(JSON.stringify(Object.assign({
+      source: 'cricket-signal-automation',
+      requestId: ${JSON.stringify(requestId)}
+    }, payload)));
+  }
+
+  function cssPath(el) {
+    var parts = [];
+    while (el && el.nodeType === 1 && parts.length < 5) {
+      var s = el.tagName.toLowerCase();
+      if (el.id) { parts.unshift(s + '#' + el.id); break; }
+      if (el.className && typeof el.className === 'string') {
+        var c = el.className.trim().split(/\\s+/).slice(0, 3).join('.');
+        if (c) s += '.' + c;
+      }
+      parts.unshift(s);
+      el = el.parentElement;
+    }
+    return parts.join(' > ');
+  }
+
+  function visible(el) {
+    if (!el || !el.getBoundingClientRect) return false;
+    var r = el.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) return false;
+    var st = window.getComputedStyle(el);
+    return st.visibility !== 'hidden' && st.display !== 'none' && st.opacity !== '0';
+  }
+
+  function clip(s, n) { s = (s || '').replace(/\\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n) + '...' : s; }
+
+  try {
+    // 1. Wording. "unmatched" is checked before "matched" because the former
+    //    contains the latter as a substring and would otherwise be miscounted.
+    var body = document.body ? (document.body.innerText || '') : '';
+    var words = ['unmatched', 'matched', 'pending', 'open bets', 'my bets', 'cancel'];
+    var statusWords = [];
+    for (var w = 0; w < words.length; w++) {
+      var word = words[w];
+      var re = new RegExp(word.replace(/ /g, '\\\\s+'), 'gi');
+      var hits = body.match(re);
+      if (!hits || !hits.length) continue;
+      var at = body.toLowerCase().indexOf(word.toLowerCase());
+      statusWords.push({
+        word: word,
+        count: hits.length,
+        nearbyText: clip(body.slice(Math.max(0, at - 60), at + 90), 150)
+      });
+    }
+
+    // 2. Anything that could cancel a bet.
+    var cancelControls = [];
+    var clickable = document.querySelectorAll('button, a, [role="button"], input[type="button"], input[type="submit"], span[onclick], div[onclick]');
+    for (var i = 0; i < clickable.length && cancelControls.length < 25; i++) {
+      var el = clickable[i];
+      var label = (el.innerText || el.value || el.getAttribute('title') || el.getAttribute('aria-label') || '');
+      if (!/cancel|remove|delete|void|withdraw/i.test(label + ' ' + (el.className || '') + ' ' + (el.id || ''))) continue;
+      cancelControls.push({
+        selector: cssPath(el),
+        label: clip(label, 50),
+        visible: visible(el),
+        disabled: !!el.disabled || el.getAttribute('aria-disabled') === 'true'
+      });
+    }
+
+    // 3. Containers that look like a list of placed bets: several sibling rows
+    //    whose combined text mentions a stake and odds.
+    var candidates = [];
+    var all = document.querySelectorAll('table, tbody, ul, div');
+    for (var j = 0; j < all.length && candidates.length < 15; j++) {
+      var c = all[j];
+      if (!visible(c)) continue;
+      var rows = c.children;
+      if (rows.length < 1 || rows.length > 40) continue;
+      var txt = (c.innerText || '');
+      if (txt.length < 10 || txt.length > 4000) continue;
+      if (!/matched|unmatched|stake|odds|back|lay|bet/i.test(txt)) continue;
+      // Keep the tightest container: skip if an already-recorded candidate sits inside this one.
+      var isAncestor = false;
+      for (var k = 0; k < candidates.length; k++) {
+        if (candidates[k]._el && c.contains(candidates[k]._el)) { isAncestor = true; break; }
+      }
+      if (isAncestor) continue;
+      candidates.push({ _el: c, selector: cssPath(c), rowCount: rows.length, sampleText: clip(txt, 320) });
+    }
+    for (var m = 0; m < candidates.length; m++) delete candidates[m]._el;
+
+    post({
+      success: true,
+      message: 'open-bets inspection complete',
+      data: { candidates: candidates, cancelControls: cancelControls, statusWords: statusWords, pageUrl: location.href }
+    });
+  } catch (e) {
+    post({ success: false, message: 'inspection failed: ' + (e && e.message ? e.message : String(e)) });
+  }
+})();
+true;
+`;
