@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import NetInfo, { NetInfoState } from '@react-native-community/netinfo';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { offlineAbortRequested } from '../store/betAttemptSlice';
-import { logAttempt, logNetwork } from '../utils/attemptLog';
+import { logAttempt, logNetwork, flushAttemptLogToConsole } from '../utils/attemptLog';
 
 /**
  * Real device connectivity, deliberately NOT the socket's isConnected flag —
@@ -54,6 +54,8 @@ export const useConnectivityGuard = (): void => {
       }
 
       logNetwork('ONLINE');
+      // Metro was unreachable for everything logged above; replay it now.
+      flushAttemptLogToConsole();
       const current = attemptRef.current;
       if (current && current.status === 'OFFLINE_ABORT_REQUESTED') {
         // Deliberately does NOT resolve the attempt. The exchange may have
