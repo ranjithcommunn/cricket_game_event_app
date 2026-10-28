@@ -78,6 +78,15 @@ export const useSignalAutomation = (): void => {
     // window; only if every check still holds when it elapses is the click
     // authorised. Going offline AFTER the click does not stop the exchange
     // accepting the bet, so the window before it is the only one we control.
+    // One attempt at a time. The second signal is rejected rather than allowed
+    // to supersede the first: superseding would silently abandon an attempt the
+    // user is already watching count down.
+    const live = store.getState().betAttempt.current;
+    if (live && (live.status === 'WAITING_TO_SUBMIT' || live.status === 'SUBMITTED_OUTCOME_UNKNOWN')) {
+      logAttempt(`signal ignored — attempt ${live.id} is still ${live.status}`);
+      return;
+    }
+
     const attemptId = `att_${Date.now()}`;
     const armedAt = Date.now();
     const webViewTokenAtArm = getWebViewToken();
@@ -123,6 +132,7 @@ export const useSignalAutomation = (): void => {
         armed,
         webViewTokenAtArm,
         armedAt,
+        pageUrl: store.getState().activeWebView.activeUrl ?? null,
         onSubmitted: () => {
           dispatch(setLastTriggerResult({ success: true, message: 'submitted after waiting window' }));
           api.post('/bets/report', { stake: settings.defaultStake, direction: lastSignal.signal }).catch(() => {});

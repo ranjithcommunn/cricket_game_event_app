@@ -3,6 +3,8 @@ import { store } from '../store/store';
 import { abortedBeforeSubmission, submissionSent } from '../store/betAttemptSlice';
 import { readBetSlip, detectMarketType, triggerAutomation } from '../automation/automationEngine';
 import { getWebViewToken } from '../automation/webviewRefRegistry';
+import { getPlaceClickCount } from '../automation/automationEngine';
+import { isLiveConfirmed, liveBlockers, describeBlocker } from '../config/liveTest';
 import { decideSubmission, describeAbort, type SubmissionFingerprint } from '../automation/submissionGuard';
 import { logAttempt } from '../utils/attemptLog';
 import { resolveCapturedSide, describeSideUnknown } from '../automation/sideCapture';
@@ -121,6 +123,8 @@ export const scheduleSubmission = (args: {
   armed: SubmissionFingerprint;
   webViewTokenAtArm: number;
   armedAt: number;
+  /** URL at arm time, checked against the live-test allowlist. */
+  pageUrl?: string | null;
   windowMs?: number;
   onSubmitted?: () => void;
 }): ReturnType<typeof setTimeout> => {
@@ -160,8 +164,32 @@ export const scheduleSubmission = (args: {
     );
 
     if (outcome.decision === 'abort') {
-      logAttempt(`attempt=${args.attemptId} ABORTED_BEFORE_SUBMISSION (${outcome.reason})`);
+      // Record the dispatch count alongside the abort, so "aborted" and "no
+      // click was sent" are separately evidenced rather than assumed together.
+      logAttempt(
+        `attempt=${args.attemptId} ABORTED_BEFORE_SUBMISSION (${outcome.reason}) ` +
+          `clicksDispatched=${getPlaceClickCount()} (unchanged = no click sent)`,
+      );
       store.dispatch(abortedBeforeSubmission({ id: args.attemptId, reason: outcome.reason }));
+      return;
+    }
+
+    // Final allowlist check, immediately before the click and separate from
+    // the guard: the guard answers "is this the same bet?", this answers
+    // "is this bet permitted at all right now?".
+    const blockers = liveBlockers({
+      diagnosticMode: isDiagnosticMode(),
+      confirmed: isLiveConfirmed(),
+      url: args.pageUrl ?? null,
+      marketType: current?.marketType ?? null,
+      hasLiveAttempt: false,
+    });
+    if (blockers.length) {
+      logAttempt(
+        `attempt=${args.attemptId} NOT SUBMITTED — ${blockers.map(describeBlocker).join(' ')} ` +
+          `clicksDispatched=${getPlaceClickCount()}`,
+      );
+      store.dispatch(abortedBeforeSubmission({ id: args.attemptId, reason: blockers[0]! }));
       return;
     }
 
@@ -171,7 +199,7 @@ export const scheduleSubmission = (args: {
     logAttempt(`attempt=${args.attemptId} SUBMITTED_OUTCOME_UNKNOWN`);
     try {
       const result = await triggerAutomation(args.profile, args.direction, args.stake);
-      logAttempt(`PLACE_CLICK_SENT (${result.success ? 'ok' : result.message})`);
+      logAttempt(`PLACE_CLICK_SENT clicksDispatched=${getPlaceClickCount()} (${result.success ? 'ok' : result.message})`);
     } catch (e) {
       logAttempt(`click threw: ${String(e)}`);
     }

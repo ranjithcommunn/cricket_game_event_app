@@ -34,6 +34,17 @@ interface PendingRequest {
 
 const pendingRequests = new Map<string, PendingRequest>();
 
+/**
+ * Count of Place Bet clicks actually dispatched into the page.
+ *
+ * Incremented inside triggerAutomation, at the only point a click is sent, so
+ * "the attempt aborted" and "no click was dispatched" become two independent
+ * facts rather than one claim. During the internet-off test this is the
+ * evidence: the counter must not move.
+ */
+let placeClickDispatches = 0;
+export const getPlaceClickCount = (): number => placeClickDispatches;
+
 let requestCounter = 0;
 const generateRequestId = (): string => `req_${Date.now()}_${requestCounter++}`;
 
@@ -78,6 +89,8 @@ export const fillAmount = (profile: SelectorProfile, stake: number): Promise<Aut
 
 /** Clicks the direction's button only — call on a matching signal. */
 export const triggerAutomation = (profile: SelectorProfile, direction: Direction, stake = 0): Promise<AutomationResult> => {
+  placeClickDispatches += 1;
+  console.log(`[CLICK] Place Bet dispatch #${placeClickDispatches}`);
   const requestId = generateRequestId();
   const buttonSelectors = direction === 'up' ? profile.upButtonSelectors : profile.downButtonSelectors;
   console.log('[AUTO] triggerAutomation → direction:', direction, '| nativeTap:', profile.nativeTap ?? false);

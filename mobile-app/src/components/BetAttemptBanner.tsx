@@ -9,6 +9,7 @@ import { useAppDispatch } from '../store/hooks';
 import { attemptStatusSet } from '../store/betAttemptSlice';
 import { describeAbort, type AbortReason } from '../automation/submissionGuard';
 import { isDiagnosticMode, setDiagnosticMode } from '../config/diagnostics';
+import { isLiveConfirmed, confirmLiveSubmission, liveBlockers, describeBlocker } from '../config/liveTest';
 
 /**
  * Phase 1 status strip for an in-flight bet attempt.
@@ -30,6 +31,8 @@ const BetAttemptBanner: React.FC = () => {
   const [busy, setBusy] = useState(false);
   const [showLog, setShowLog] = useState(false);
   const [diag, setDiag] = useState(isDiagnosticMode());
+  const [confirmed, setConfirmed] = useState(isLiveConfirmed());
+  const [armingLive, setArmingLive] = useState(false);
   const insets = useSafeAreaInsets();
 
   useEffect(() => subscribeAttemptLog(() => setLog(getAttemptLog())), []);
@@ -110,14 +113,49 @@ const BetAttemptBanner: React.FC = () => {
         </Pressable>
 
         {/* Shown always, so it is never ambiguous whether this build can bet. */}
+        {/* Two deliberate steps to go live. Turning diagnostic mode off is not
+            by itself permission to bet; the confirmation is separate so live
+            betting cannot start from one stray tap. */}
         <Pressable
-          onPress={() => { setDiagnosticMode(!diag); setDiag(!diag); }}
+          onPress={() => {
+            if (diag) { setArmingLive(true); return; }
+            setDiagnosticMode(true); setDiag(true);
+            confirmLiveSubmission(false); setConfirmed(false); setArmingLive(false);
+          }}
           style={[styles.btn, diag && styles.diagOn]}
           hitSlop={10}
         >
-          <Text style={styles.btnText}>{diag ? 'DIAGNOSTIC (no bets)' : 'LIVE betting'}</Text>
+          <Text style={styles.btnText}>{diag ? 'DIAGNOSTIC (no bets)' : 'LIVE \u2014 tap to disarm'}</Text>
         </Pressable>
       </View>
+
+      {armingLive && diag && (
+        <View style={styles.confirmBox}>
+          <Text style={styles.summary}>
+            Enable LIVE submission? Real money will be staked on {'\n'}mahakal365 / Match Odds only,
+            one attempt at a time.
+          </Text>
+          <View style={styles.row}>
+            <Pressable
+              onPress={() => {
+                setDiagnosticMode(false); setDiag(false);
+                confirmLiveSubmission(true); setConfirmed(true); setArmingLive(false);
+              }}
+              style={[styles.btn, styles.liveBtn]}
+              hitSlop={10}
+            >
+              <Text style={styles.btnText}>Yes, enable live betting</Text>
+            </Pressable>
+            <Pressable onPress={() => setArmingLive(false)} style={styles.btn} hitSlop={10}>
+              <Text style={styles.btnText}>Cancel</Text>
+            </Pressable>
+          </View>
+        </View>
+      )}
+
+      {!diag && confirmed && (
+        <Text style={styles.liveWarn}>LIVE: real bets can be submitted.</Text>
+      )}
 
       {rec && <Text style={styles.summary}>{rec.summary}</Text>}
       {/* Worded so a pre-submission abort can never be mistaken for a bet that
@@ -176,6 +214,9 @@ const styles = StyleSheet.create({
   barInterrupted: { borderColor: '#d9822b', borderWidth: 2 },
   barWaiting: { borderColor: '#1a73e8', borderWidth: 2 },
   diagOn: { borderColor: '#0a7d32', backgroundColor: '#0a7d3222' },
+  liveBtn: { borderColor: '#c62828', backgroundColor: '#c6282833' },
+  liveWarn: { color: '#ff6b6b', fontSize: 11, fontWeight: '700', marginTop: spacing.sm },
+  confirmBox: { marginTop: spacing.sm, paddingTop: spacing.sm, borderTopWidth: 1, borderTopColor: colors.border },
   title: { color: colors.textPrimary, fontWeight: '700', fontSize: 13 },
   sub: { color: colors.textSecondary, fontSize: 11, marginTop: 2 },
   btn: {
