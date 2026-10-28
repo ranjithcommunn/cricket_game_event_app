@@ -783,3 +783,166 @@ export const buildInspectOpenBetsScript = (requestId: string): string => `
 })();
 true;
 `;
+
+/**
+ * Phase 2: read already-placed bets as structured rows.
+ *
+ * Read-only. Clicks nothing.
+ *
+ * `matched` is null whenever the row does not state its status plainly. That
+ * null is load-bearing: an unreadable row is NOT an unmatched one, and
+ * treating the two alike would mean aiming a cancel click at a live contract.
+ */
+export const buildReadOpenBetsScript = (requestId: string): string => `
+(function() {
+  function post(payload) {
+    window.ReactNativeWebView.postMessage(JSON.stringify(Object.assign({
+      source: 'cricket-signal-automation',
+      requestId: ${JSON.stringify(requestId)}
+    }, payload)));
+  }
+  function cssPath(el) {
+    var parts = [];
+    while (el && el.nodeType === 1 && parts.length < 6) {
+      var s = el.tagName.toLowerCase();
+      if (el.id) { parts.unshift(s + '#' + CSS.escape(el.id)); break; }
+      var p = el.parentElement;
+      if (p) {
+        var same = Array.prototype.filter.call(p.children, function(c) { return c.tagName === el.tagName; });
+        if (same.length > 1) s += ':nth-of-type(' + (Array.prototype.indexOf.call(same, el) + 1) + ')';
+      }
+      parts.unshift(s);
+      el = p;
+    }
+    return parts.join(' > ');
+  }
+  function visible(el) {
+    if (!el || !el.getBoundingClientRect) return false;
+    var r = el.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) return false;
+    var st = window.getComputedStyle(el);
+    return st.visibility !== 'hidden' && st.display !== 'none' && st.opacity !== '0';
+  }
+  function clean(s) { return (s || '').replace(/\\s+/g, ' ').trim(); }
+
+  try {
+    // Rows: elements whose own text names a stake/odds and reads like one bet.
+    var rows = [];
+    var all = document.querySelectorAll('tr, li, div');
+    for (var i = 0; i < all.length; i++) {
+      var el = all[i];
+      if (!visible(el)) continue;
+      var t = clean(el.innerText || '');
+      if (t.length < 8 || t.length > 300) continue;
+      // must look like a bet: a decimal price AND an integer amount
+      if (!/\\d+\\.\\d{1,2}/.test(t)) continue;
+      if (!/\\b\\d{2,}\\b/.test(t)) continue;
+      if (!/matched|unmatched|back|lay|stake|odds|bet/i.test(t)) continue;
+      // keep the innermost: skip if this element contains an already-kept row
+      var containsKept = false;
+      for (var k = 0; k < rows.length; k++) { if (el.contains(rows[k]._el)) { containsKept = true; break; } }
+      if (containsKept) continue;
+      rows.push({ _el: el, text: t });
+      if (rows.length > 40) break;
+    }
+
+    var bets = [];
+    for (var r = 0; r < rows.length; r++) {
+      var el2 = rows[r]._el, txt = rows[r].text, low = txt.toLowerCase();
+
+      // "unmatched" contains "matched"; test the negative form first or every
+      // unmatched bet reads as matched.
+      var matched = null;
+      if (/unmatched|un-matched|pending/.test(low)) matched = false;
+      else if (/matched/.test(low)) matched = true;
+
+      var oddsM = txt.match(/\\b(\\d{1,3}\\.\\d{1,2})\\b/);
+      var stakeM = txt.match(/\\b(\\d{2,7})(?:\\.\\d{1,2})?\\b/);
+
+      // A cancel control belonging to THIS row only. A page-level cancel
+      // button would cancel the wrong thing.
+      var cancelSel = null;
+      var btns = el2.querySelectorAll('button, a, [role="button"], input[type="button"], span[onclick], i');
+      for (var b = 0; b < btns.length; b++) {
+        var lab = (btns[b].innerText || btns[b].value || btns[b].getAttribute('title') || btns[b].getAttribute('aria-label') || '') + ' ' + (btns[b].className || '');
+        if (!/cancel|remove|delete|void|withdraw|times|close/i.test(lab)) continue;
+        if (!visible(btns[b])) continue;
+        if (btns[b].disabled) continue;
+        cancelSel = cssPath(btns[b]);
+        break;
+      }
+
+      bets.push({
+        selection: clean(txt.split(/\\s{2,}|\\n/)[0]).slice(0, 60),
+        odds: oddsM ? parseFloat(oddsM[1]) : null,
+        stake: stakeM ? parseFloat(stakeM[1]) : null,
+        matched: matched,
+        cancelSelector: cancelSel,
+        rowText: txt.slice(0, 220)
+      });
+    }
+
+    post({
+      success: true,
+      message: 'read ' + bets.length + ' bet row(s)',
+      data: { bets: bets, listFound: bets.length > 0, pageUrl: location.href }
+    });
+  } catch (e) {
+    post({ success: false, message: 'read failed: ' + (e && e.message ? e.message : String(e)) });
+  }
+})();
+true;
+`;
+
+/**
+ * Phase 2: click one specific cancel control, then VERIFY.
+ *
+ * The click alone proves nothing — sites routinely ignore a cancel on a bet
+ * that matched in the meantime, and still animate the button. So the row count
+ * is compared before and after, and `verifiedGone` is only true when the row
+ * actually disappeared. Anything else is reported as unverified rather than as
+ * success.
+ */
+export const buildCancelBetScript = (requestId: string, cancelSelector: string): string => `
+(function() {
+  function post(payload) {
+    window.ReactNativeWebView.postMessage(JSON.stringify(Object.assign({
+      source: 'cricket-signal-automation',
+      requestId: ${JSON.stringify(requestId)}
+    }, payload)));
+  }
+  function countRows() {
+    var n = 0, all = document.querySelectorAll('tr, li, div');
+    for (var i = 0; i < all.length; i++) {
+      var t = (all[i].innerText || '').replace(/\\s+/g, ' ').trim();
+      if (t.length < 8 || t.length > 300) continue;
+      if (!/\\d+\\.\\d{1,2}/.test(t)) continue;
+      if (!/matched|unmatched|back|lay|stake/i.test(t)) continue;
+      n++;
+    }
+    return n;
+  }
+  try {
+    var sel = ${JSON.stringify(cancelSelector)};
+    var el = document.querySelector(sel);
+    if (!el) { post({ success: false, message: 'cancel control no longer on page', data: { clicked: false, verifiedGone: null, remaining: countRows(), message: 'control missing' } }); return; }
+
+    var before = countRows();
+    el.click();
+
+    // Give the site time to send its request and re-render before judging.
+    setTimeout(function() {
+      var after = countRows();
+      var gone = after < before;
+      post({
+        success: gone,
+        message: gone ? 'cancel verified: row removed' : 'clicked, but the bet is still listed',
+        data: { clicked: true, verifiedGone: gone, remaining: after, message: 'rows ' + before + ' -> ' + after }
+      });
+    }, 1500);
+  } catch (e) {
+    post({ success: false, message: 'cancel failed: ' + (e && e.message ? e.message : String(e)) });
+  }
+})();
+true;
+`;

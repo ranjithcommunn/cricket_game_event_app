@@ -2,10 +2,23 @@ import { PixelRatio } from 'react-native';
 import { WebViewMessageEvent } from 'react-native-webview';
 import { SelectorProfile } from '../config/selectorProfiles';
 import { Direction } from '../types';
-import { buildFillAmountScript, buildClickButtonScript, buildInspectOpenBetsScript } from './buildInjectionScript';
+import {
+  buildFillAmountScript,
+  buildClickButtonScript,
+  buildInspectOpenBetsScript,
+  buildReadOpenBetsScript,
+  buildCancelBetScript,
+} from './buildInjectionScript';
 import { getWebViewRef, measureWebView } from './webviewRefRegistry';
 import { tapAt } from './nativeTap';
-import { AutomationMessage, AutomationResult, PageDebugMessage } from './types';
+import {
+  AutomationMessage,
+  AutomationResult,
+  PageDebugMessage,
+  OpenBetsReport,
+  OpenBetsRead,
+  CancelResult,
+} from './types';
 
 const RESPONSE_TIMEOUT_MS = 5000;
 
@@ -19,7 +32,11 @@ const pendingRequests = new Map<string, PendingRequest>();
 let requestCounter = 0;
 const generateRequestId = (): string => `req_${Date.now()}_${requestCounter++}`;
 
-const runScript = (script: string, requestId: string): Promise<AutomationResult> => {
+const runScript = (
+  script: string,
+  requestId: string,
+  timeoutMs: number = RESPONSE_TIMEOUT_MS,
+): Promise<AutomationResult> => {
   return new Promise((resolve) => {
     const webview = getWebViewRef();
     if (!webview) {
@@ -30,7 +47,7 @@ const runScript = (script: string, requestId: string): Promise<AutomationResult>
     const timeoutHandle = setTimeout(() => {
       pendingRequests.delete(requestId);
       resolve({ success: false, message: 'Automation timed out waiting for page response' });
-    }, RESPONSE_TIMEOUT_MS);
+    }, timeoutMs);
 
     pendingRequests.set(requestId, { resolve, timeoutHandle });
     webview.injectJavaScript(script);
@@ -141,21 +158,55 @@ export const inspectOpenBets = (): Promise<AutomationResult> => {
   const requestId = generateRequestId();
   console.log('[AUTO] inspectOpenBets → scanning page');
   return runScript(buildInspectOpenBetsScript(requestId), requestId).then((result) => {
-    const report = result.data;
+    const report = result.data as OpenBetsReport | undefined;
     if (!report) {
       console.log('[OPEN_BETS] no report:', result.message);
       return result;
     }
     console.log(`[OPEN_BETS] url: ${report.pageUrl}`);
-    console.log(`[OPEN_BETS] status words: ${report.statusWords.map((w) => `${w.word}x${w.count}`).join(', ') || 'none'}`);
+    console.log(`[OPEN_BETS] status words: ${report.statusWords.map((w: OpenBetsReport['statusWords'][number]) => `${w.word}x${w.count}`).join(', ') || 'none'}`);
     console.log(`[OPEN_BETS] cancel controls: ${report.cancelControls.length}`);
-    report.cancelControls.forEach((c) =>
+    report.cancelControls.forEach((c: OpenBetsReport['cancelControls'][number]) =>
       console.log(`[OPEN_BETS]   "${c.label}" visible=${c.visible} disabled=${c.disabled} @ ${c.selector}`),
     );
     console.log(`[OPEN_BETS] bet-list candidates: ${report.candidates.length}`);
-    report.candidates.slice(0, 5).forEach((c) =>
+    report.candidates.slice(0, 5).forEach((c: OpenBetsReport['candidates'][number]) =>
       console.log(`[OPEN_BETS]   rows=${c.rowCount} @ ${c.selector}\n            "${c.sampleText}"`),
     );
+    return result;
+  });
+};
+
+/** Phase 2: structured read of already-placed bets. Read-only. */
+export const readOpenBets = (): Promise<AutomationResult> => {
+  const requestId = generateRequestId();
+  return runScript(buildReadOpenBetsScript(requestId), requestId).then((result) => {
+    const read = result.data as OpenBetsRead | undefined;
+    console.log(`[OPEN_BETS] ${result.message}`);
+    read?.bets.forEach((b) =>
+      console.log(
+        `[OPEN_BETS]   "${b.selection}" odds=${b.odds ?? '?'} stake=${b.stake ?? '?'} ` +
+          `matched=${b.matched === null ? 'UNKNOWN' : b.matched} cancel=${b.cancelSelector ? 'yes' : 'no'}`,
+      ),
+    );
+    return result;
+  });
+};
+
+/**
+ * Phase 2: click a specific cancel control and verify the row disappeared.
+ *
+ * The cancel timeout is longer than RESPONSE_TIMEOUT_MS would allow, because
+ * the script deliberately waits ~1.5s after clicking before re-counting rows —
+ * judging immediately would read the pre-render DOM and call every cancel a
+ * failure.
+ */
+export const cancelBet = (cancelSelector: string): Promise<AutomationResult> => {
+  const requestId = generateRequestId();
+  console.log('[OPEN_BETS] cancel →', cancelSelector);
+  return runScript(buildCancelBetScript(requestId, cancelSelector), requestId, 8000).then((result) => {
+    const data = result.data as CancelResult | undefined;
+    console.log(`[OPEN_BETS] cancel result: ${result.message} (${data?.message ?? 'no detail'})`);
     return result;
   });
 };

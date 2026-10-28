@@ -4,8 +4,12 @@ export interface AutomationResult {
   /**
    * Structured payload for scripts that report findings rather than perform an
    * action. Optional so every existing call site keeps its contract.
+   *
+   * Opaque by design: a union here would force every caller to narrow against
+   * shapes it has nothing to do with. Each engine function knows which script
+   * it ran, so it asserts its own shape and no other.
    */
-  data?: OpenBetsReport;
+  data?: unknown;
 }
 
 /**
@@ -34,6 +38,39 @@ export interface OpenBetsReport {
   /** Occurrences of matched/unmatched wording anywhere on the page. */
   statusWords: Array<{ word: string; count: number; nearbyText: string }>;
   pageUrl: string;
+}
+
+/**
+ * One bet as the site currently renders it.
+ *
+ * `matched` is deliberately nullable. A bet whose status we cannot read is NOT
+ * the same as an unmatched one, and treating "could not tell" as "cancellable"
+ * would mean firing a cancel click at a live contract. Null means unknown and
+ * callers must refuse to act on it.
+ */
+export interface ParsedBet {
+  selection: string;
+  odds: number | null;
+  stake: number | null;
+  matched: boolean | null;
+  /** Selector for this row's own cancel control, when it has one. */
+  cancelSelector: string | null;
+  rowText: string;
+}
+
+export interface OpenBetsRead {
+  bets: ParsedBet[];
+  /** False when no recognisable bet list was found at all. */
+  listFound: boolean;
+  pageUrl: string;
+}
+
+export interface CancelResult {
+  clicked: boolean;
+  /** Re-read after the click: did the bet actually disappear? */
+  verifiedGone: boolean | null;
+  remaining: number;
+  message: string;
 }
 
 export interface PageDebugMessage {
