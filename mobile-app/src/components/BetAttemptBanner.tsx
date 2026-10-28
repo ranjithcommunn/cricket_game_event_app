@@ -66,7 +66,10 @@ const BetAttemptBanner: React.FC = () => {
   };
 
   return (
-    <View style={[styles.bar, interrupted && styles.barInterrupted, { marginTop: insets.top > 0 ? 0 : spacing.sm }]}>
+    <View
+      style={[styles.bar, interrupted && styles.barInterrupted, { bottom: spacing.sm + insets.bottom }]}
+      pointerEvents="box-none"
+    >
       <Text style={styles.title}>
         {interrupted
           ? 'Bet submission interrupted'
@@ -113,14 +116,32 @@ const BetAttemptBanner: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
+  /**
+   * Anchored to the BOTTOM as an overlay, not placed in the normal flow at the
+   * top of the screen.
+   *
+   * At the top it rendered underneath the navigation header and was invisible.
+   * That was survivable while the strip was tall enough for its lower edge to
+   * show, but collapsing the log made it short enough to disappear entirely —
+   * along with the only controls the feature has. The bottom of this screen is
+   * reliably visible, so the strip lives there and floats above the WebView.
+   */
   bar: {
+    position: 'absolute',
+    left: spacing.sm,
+    right: spacing.sm,
+    zIndex: 100,
+    elevation: 8,
     paddingVertical: spacing.sm,
     paddingHorizontal: spacing.lg,
     borderRadius: radius.sm,
-    margin: spacing.sm,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.surfaceRaised,
+    shadowColor: '#000',
+    shadowOpacity: 0.4,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
   },
   barInterrupted: { borderColor: '#d9822b', borderWidth: 2 },
   title: { color: colors.textPrimary, fontWeight: '700', fontSize: 13 },

@@ -280,7 +280,6 @@ const WebViewScreen: React.FC<Props> = ({ route, navigation }) => {
 
   return (
     <View style={styles.container}>
-      <BetAttemptBanner />
       <WebView
       ref={webviewRef}
       source={{ uri: url }}
@@ -307,6 +306,8 @@ const WebViewScreen: React.FC<Props> = ({ route, navigation }) => {
       webviewDebuggingEnabled={__DEV__}
       userAgent="Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
       />
+      {/* After the WebView so it paints above it; it is an absolute overlay. */}
+      <BetAttemptBanner />
     </View>
   );
 };
