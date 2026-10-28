@@ -845,10 +845,17 @@ export const buildReadOpenBetsScript = (requestId: string): string => `
       // control or an editable amount; a market row carries a price button.
       if (/place\\s*bet|min stake|max stake|edit stake|clear|being processed|please wait/i.test(t)) continue;
       if (el.querySelector('input:not([readonly]):not([disabled]), textarea')) continue;
-      // A placed bet states whether it is matched. Live market rows carry a
-      // price and a volume and look otherwise identical, which is how eight
-      // market rows were once read back as eight bets.
-      if (!/matched|unmatched/i.test(t)) continue;
+      // Distinguishing a placed bet from a live market row.
+      //
+      // Requiring a matched/unmatched word was wrong: mahakal365's OPEN BETS
+      // list has no status column at all, only Back (Bet for) | Odds | Stake,
+      // so that rule found nothing on the very page it was meant to read.
+      //
+      // What a bet row does carry is an explicit BACK/LAY side token, which a
+      // market row does not, plus a stake written to two decimals. Either that
+      // or an outright status word is accepted.
+      var isBetRow = /^\\s*(back|lay)\\b/i.test(t) && /\\d+\\.\\d{2}\\s*$/.test(t);
+      if (!isBetRow && !/matched|unmatched/i.test(t)) continue;
       // keep the innermost: skip if this element contains an already-kept row
       var containsKept = false;
       for (var k = 0; k < rows.length; k++) { if (el.contains(rows[k]._el)) { containsKept = true; break; } }
@@ -867,8 +874,12 @@ export const buildReadOpenBetsScript = (requestId: string): string => `
       if (/unmatched|un-matched|pending/.test(low)) matched = false;
       else if (/matched/.test(low)) matched = true;
 
-      var oddsM = txt.match(/\\b(\\d{1,3}\\.\\d{1,2})\\b/);
-      var stakeM = txt.match(/\\b(\\d{2,7})(?:\\.\\d{1,2})?\\b/);
+      // "BACK Bangladesh Match Odds 1.67 100.00" — the trailing pair is
+      // odds then stake. Taking the first decimal found would read the odds
+      // as the stake on every row of this layout.
+      var pair = txt.match(/(\\d{1,4}(?:\\.\\d{1,2})?)\\s+(\\d{1,7}\\.\\d{2})\\s*$/);
+      var oddsM = pair ? [null, pair[1]] : txt.match(/@\\s*(\\d{1,3}(?:\\.\\d{1,2})?)/) || txt.match(/\\b(\\d{1,3}\\.\\d{1,2})\\b/);
+      var stakeM = pair ? [null, pair[2]] : txt.match(/\\b(\\d{2,7})(?:\\.\\d{1,2})?\\b/);
 
       // A cancel control belonging to THIS row only. A page-level cancel
       // button would cancel the wrong thing.
@@ -884,7 +895,11 @@ export const buildReadOpenBetsScript = (requestId: string): string => `
       }
 
       bets.push({
-        selection: clean(txt.split(/\\s{2,}|\\n/)[0]).slice(0, 60),
+        selection: clean(
+          txt.replace(/^\\s*(back|lay)\\b/i, '')
+             .replace(/\\d[\\d.,\\s]*$/, '')
+             .replace(/match odds|bookmaker|fancy/i, '')
+        ).slice(0, 60),
         odds: oddsM ? parseFloat(oddsM[1]) : null,
         stake: stakeM ? parseFloat(stakeM[1]) : null,
         matched: matched,
@@ -899,7 +914,9 @@ export const buildReadOpenBetsScript = (requestId: string): string => `
     // the button's own text cannot be the signal. Require the status wording
     // that only an actual list of bets renders.
     var pageText = (document.body ? document.body.innerText : '') || '';
-    var viewOpen = /\\b(un)?matched\\b/i.test(pageText);
+    var viewOpen = /\\b(un)?matched\\b/i.test(pageText)
+      || /bet\\s*for[\\s\\S]{0,40}odds[\\s\\S]{0,40}stake/i.test(pageText)
+      || bets.length > 0;
 
     post({
       success: true,
@@ -1029,8 +1046,20 @@ export const buildReadBetSlipScript = (requestId: string): string => `
     // Selection: the first line that is not a number or a known label.
     // The selection is whatever sits immediately before the "@".
     var selection = '';
-    var selM = text.match(/([A-Za-z][A-Za-z0-9 .'&\\/-]{2,60}?)\\s*@\\s*\\d/);
-    if (selM) selection = clean(selM[1]);
+    // Use the LINE that carries the "@". Scanning the flattened text matches
+    // from its leftmost position, which swept in the event name and produced
+    // "Bangladesh v West Indies The Draw" for a bet on The Draw - and that
+    // would then match the wrong row, since "Bangladesh" is its longest word.
+    var rawLines = (best.innerText || '').split(/\\n+/);
+    for (var a = 0; a < rawLines.length; a++) {
+      var RL = clean(rawLines[a]);
+      var mm = RL.match(/^(.{2,60}?)\\s*@\\s*\\d/);
+      if (mm) { selection = clean(mm[1]); break; }
+    }
+    if (!selection) {
+      var selM = text.match(/([A-Za-z][A-Za-z0-9 .'&\\/-]{2,60}?)\\s*@\\s*\\d/);
+      if (selM) selection = clean(selM[1]);
+    }
     if (!selection) {
       var lines = (best.innerText || '').split(/\\n+/);
       for (var j = 0; j < lines.length; j++) {

@@ -135,9 +135,18 @@ export const reconcile = async (attempt: BetAttempt): Promise<Reconciliation> =>
   }
 
   // Status unreadable. Confirmed present, but we must not guess at matched.
+  //
+  // mahakal365's open-bets list has no status column and no per-row cancel
+  // control, so this is the normal outcome there rather than a parsing
+  // failure, and the wording should not suggest the bet might yet be pulled.
+  const noControl = !bet.cancelSelector;
   return {
     status: 'CONFIRMED_PLACED',
-    summary: `Bet found for ${bet.stake}, but its matched/unmatched status could not be read. Not offering cancel.`,
+    summary:
+      `Bet is PLACED: ${bet.selection || 'selection unknown'} at ${bet.odds ?? '?'} for ${bet.stake} (${how}). ` +
+      (noControl
+        ? 'This site lists no status and offers no cancel control, so it cannot be cancelled from here.'
+        : 'Matched status not shown, so cancel is not offered.'),
     bet,
     cancellable: false,
   };
