@@ -1,0 +1,114 @@
+import NetInfo from '@react-native-community/netinfo';
+import { store } from '../store/store';
+import { abortedBeforeSubmission, submissionSent } from '../store/betAttemptSlice';
+import { readBetSlip, detectMarketType, triggerAutomation } from '../automation/automationEngine';
+import { getWebViewToken } from '../automation/webviewRefRegistry';
+import { decideSubmission, describeAbort, type SubmissionFingerprint } from '../automation/submissionGuard';
+import { logAttempt } from '../utils/attemptLog';
+import type { SelectorProfile } from '../config/selectorProfiles';
+import type { Direction } from '../types';
+import type { AutomationResult, BetSlipRead, MarketTypeRead } from '../automation/types';
+import type { Connectivity } from '../automation/submissionGuard';
+
+export const SUBMISSION_WINDOW_MS = 5000;
+/** How long past the window a timer may still fire before it counts as stale. */
+const GRACE_MS = 1500;
+
+/**
+ * Read connectivity at the moment of asking.
+ *
+ * NetInfo's isInternetReachable is nullable while its probe is in flight, and
+ * that null is reported as 'unknown' rather than collapsed into either
+ * answer — the guard fails closed on it, which is the entire point.
+ */
+export const currentConnectivity = async (): Promise<Connectivity> => {
+  try {
+    const s = await NetInfo.fetch();
+    if (s.isConnected === false) return 'offline';
+    if (s.isInternetReachable === null || s.isInternetReachable === undefined) return 'unknown';
+    return s.isInternetReachable ? 'online' : 'offline';
+  } catch {
+    return 'unknown';
+  }
+};
+
+/** Read the slip and its market in one pass, for arming and for revalidation. */
+export const readFingerprint = async (stake: number): Promise<SubmissionFingerprint | null> => {
+  const [slipRes, marketRes]: AutomationResult[] = await Promise.all([
+    readBetSlip().catch(() => ({ success: false, message: 'slip read threw' }) as AutomationResult),
+    detectMarketType().catch(() => ({ success: false, message: 'market detect threw' }) as AutomationResult),
+  ]);
+  if (!slipRes.success) return null;
+  const slip = slipRes.data as BetSlipRead | undefined;
+  if (!slip) return null;
+  const market = marketRes.success ? (marketRes.data as MarketTypeRead | undefined) : undefined;
+  // Only a high-confidence reading counts. The detector has been verified
+  // against one site's DOM and the app targets many skins, so a low-confidence
+  // answer is treated as no answer.
+  const marketType = market && market.confidence === 'high' ? market.marketType : null;
+  return { selection: slip.selection || null, odds: slip.odds, stake, marketType };
+};
+
+/**
+ * Arm an attempt and submit it only if every check still holds when the
+ * window elapses.
+ *
+ * Returns the timer handle so the caller can clear it on unmount; clearing is
+ * belt-and-braces, since the decision itself refuses a stale or superseded
+ * attempt regardless of whether its timer was cancelled.
+ */
+export const scheduleSubmission = (args: {
+  attemptId: string;
+  profile: SelectorProfile;
+  direction: Direction;
+  stake: number;
+  armed: SubmissionFingerprint;
+  webViewTokenAtArm: number;
+  armedAt: number;
+  windowMs?: number;
+  onSubmitted?: () => void;
+}): ReturnType<typeof setTimeout> => {
+  const windowMs = args.windowMs ?? SUBMISSION_WINDOW_MS;
+
+  return setTimeout(async () => {
+    const live = store.getState().betAttempt.current;
+    const connectivity = await currentConnectivity();
+    // Re-read AFTER the connectivity check: if we are offline the read will
+    // fail anyway, and the decision below treats that as reason to abort.
+    const current = await readFingerprint(args.stake).catch(() => null);
+
+    const outcome = decideSubmission({
+      attemptId: args.attemptId,
+      liveAttemptId: live?.id ?? null,
+      liveStatus: live?.status ?? null,
+      connectivity,
+      webViewTokenAtArm: args.webViewTokenAtArm,
+      webViewTokenNow: getWebViewToken(),
+      armed: args.armed,
+      current,
+      elapsedMs: Date.now() - args.armedAt,
+      windowMs,
+      graceMs: GRACE_MS,
+    });
+
+    if (outcome.decision === 'abort') {
+      logAttempt(`attempt=${args.attemptId} ABORTED_BEFORE_SUBMISSION (${outcome.reason})`);
+      store.dispatch(abortedBeforeSubmission({ id: args.attemptId, reason: outcome.reason }));
+      return;
+    }
+
+    // Mark submitted BEFORE the click. If the click throws or the app dies
+    // mid-call we must not be left claiming nothing was sent.
+    store.dispatch(submissionSent({ id: args.attemptId }));
+    logAttempt(`attempt=${args.attemptId} SUBMITTED_OUTCOME_UNKNOWN`);
+    try {
+      const result = await triggerAutomation(args.profile, args.direction, args.stake);
+      logAttempt(`PLACE_CLICK_SENT (${result.success ? 'ok' : result.message})`);
+    } catch (e) {
+      logAttempt(`click threw: ${String(e)}`);
+    }
+    args.onSubmitted?.();
+  }, windowMs);
+};
+
+export { describeAbort };

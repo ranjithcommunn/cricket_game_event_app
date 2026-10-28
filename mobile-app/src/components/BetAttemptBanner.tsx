@@ -7,6 +7,7 @@ import { getAttemptLog, subscribeAttemptLog, logAttempt, type LogEntry } from '.
 import { reconcile, cancelIfUnmatched, type Reconciliation } from '../automation/reconcileAttempt';
 import { useAppDispatch } from '../store/hooks';
 import { attemptStatusSet } from '../store/betAttemptSlice';
+import { describeAbort, type AbortReason } from '../automation/submissionGuard';
 
 /**
  * Phase 1 status strip for an in-flight bet attempt.
@@ -34,6 +35,8 @@ const BetAttemptBanner: React.FC = () => {
   if (!attempt) return null;
 
   const interrupted = attempt.status === 'OFFLINE_ABORT_REQUESTED';
+  const waiting = attempt.status === 'WAITING_TO_SUBMIT';
+  const abortedBefore = attempt.status === 'ABORTED_BEFORE_SUBMISSION';
 
   const recent = log.slice(-8);
 
@@ -67,26 +70,32 @@ const BetAttemptBanner: React.FC = () => {
 
   return (
     <View
-      style={[styles.bar, interrupted && styles.barInterrupted, { bottom: spacing.sm + insets.bottom }]}
+      style={[styles.bar, interrupted && styles.barInterrupted, waiting && styles.barWaiting, { bottom: spacing.sm + insets.bottom }]}
       pointerEvents="box-none"
     >
       <Text style={styles.title}>
-        {interrupted
-          ? 'Bet submission interrupted'
-          : attempt.status === 'PENDING'
-            ? 'Match Odds bet pending...'
-            : attempt.status === 'CONFIRMED_PLACED'
-              ? 'Bet confirmed on site'
-              : 'Bet status unknown'}
+        {waiting
+          ? 'Waiting before submitting\u2026 nothing sent yet'
+          : abortedBefore
+            ? 'Not submitted'
+            : interrupted
+              ? 'Bet submission interrupted'
+              : attempt.status === 'PENDING' || attempt.status === 'SUBMITTED_OUTCOME_UNKNOWN'
+                ? 'Submitted \u2014 outcome unknown'
+                : attempt.status === 'CONFIRMED_PLACED'
+                  ? 'Bet confirmed on site'
+                  : 'Bet status unknown'}
       </Text>
 
       {/* Controls sit directly under the title. They were below the summary
           and log before, which put them off the bottom of a clipped strip and
           made them unreachable — the feature was effectively invisible. */}
       <View style={styles.row}>
-        <Pressable onPress={check} style={styles.btn} hitSlop={10} disabled={busy}>
-          <Text style={styles.btnText}>{busy ? 'Working...' : 'Check bet status'}</Text>
-        </Pressable>
+        {!waiting && !abortedBefore && (
+          <Pressable onPress={check} style={styles.btn} hitSlop={10} disabled={busy}>
+            <Text style={styles.btnText}>{busy ? 'Working...' : 'Check bet status'}</Text>
+          </Pressable>
+        )}
 
         {rec?.cancellable && (
           <Pressable onPress={doCancel} style={[styles.btn, styles.cancelBtn]} hitSlop={10} disabled={busy}>
@@ -100,6 +109,16 @@ const BetAttemptBanner: React.FC = () => {
       </View>
 
       {rec && <Text style={styles.summary}>{rec.summary}</Text>}
+      {/* Worded so a pre-submission abort can never be mistaken for a bet that
+          was placed and then cancelled: no bet exists in that case. */}
+      {!rec && abortedBefore && (
+        <Text style={styles.summary}>
+          {attempt.abortReason
+            ? describeAbort(attempt.abortReason as AbortReason)
+            : 'Nothing was submitted.'}
+        </Text>
+      )}
+      {!rec && waiting && <Text style={styles.sub}>Go offline now to stop it being sent</Text>}
       {!rec && interrupted && <Text style={styles.sub}>Status will be checked when online</Text>}
 
       {showLog && recent.length > 0 && (
@@ -144,6 +163,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
   },
   barInterrupted: { borderColor: '#d9822b', borderWidth: 2 },
+  barWaiting: { borderColor: '#1a73e8', borderWidth: 2 },
   title: { color: colors.textPrimary, fontWeight: '700', fontSize: 13 },
   sub: { color: colors.textSecondary, fontSize: 11, marginTop: 2 },
   btn: {

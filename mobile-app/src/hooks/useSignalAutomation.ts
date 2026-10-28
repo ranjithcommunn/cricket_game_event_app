@@ -2,10 +2,11 @@ import { useEffect, useRef } from 'react';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { useSettingsQuery } from '../api/settingsApi';
 import { SELECTOR_PROFILE_REGISTRY } from '../config/selectorProfiles';
-import { triggerAutomation, fillAmount, readBetSlip } from '../automation/automationEngine';
-import type { BetSlipRead, AutomationResult } from '../automation/types';
+import { fillAmount } from '../automation/automationEngine';
+import { getWebViewToken } from '../automation/webviewRefRegistry';
+import { scheduleSubmission, readFingerprint, currentConnectivity, SUBMISSION_WINDOW_MS } from './usePreSubmissionGuard';
 import { setLastTriggerResult } from '../store/signalSlice';
-import { attemptStarted } from '../store/betAttemptSlice';
+import { attemptStarted, abortedBeforeSubmission } from '../store/betAttemptSlice';
 import { store } from '../store/store';
 import { logAttempt } from '../utils/attemptLog';
 import { api } from '../config/api';
@@ -22,6 +23,7 @@ export const useSignalAutomation = (): void => {
   const { activeType } = useAppSelector((state) => state.activeWebView);
   const { data: settings } = useSettingsQuery();
   const processedSignalRef = useRef<string | null>(null);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     if (!lastSignal || !settings) {
@@ -72,49 +74,77 @@ export const useSignalAutomation = (): void => {
 
     console.log('[SIG] firing automation → type:', activeType, '| selectorKey:', selectorKey);
 
-    // Read the slip BEFORE clicking: most sites clear it once the bet is away,
-    // and without it the attempt can only be identified by stake.
-    readBetSlip()
-      .then((slipRes: AutomationResult) => (slipRes.success ? (slipRes.data as BetSlipRead) : null))
-      .catch(() => null)
-      .then((slip: BetSlipRead | null) =>
-    triggerAutomation(profile, lastSignal.signal, settings.defaultStake).then((result) => {
-      dispatch(setLastTriggerResult(result));
-      if (result.success) {
-        console.log('Automation trigger succeeded:', result.message);
+    // Nothing is sent yet. The attempt is armed and held for a local waiting
+    // window; only if every check still holds when it elapses is the click
+    // authorised. Going offline AFTER the click does not stop the exchange
+    // accepting the bet, so the window before it is the only one we control.
+    const attemptId = `att_${Date.now()}`;
+    const armedAt = Date.now();
+    const webViewTokenAtArm = getWebViewToken();
 
-        // The injected click has reached the site's Place Bet button, so the
-        // site is now running its own bet delay and submitting to its own
-        // server. That window is what the offline guard protects.
-        const attemptId = `att_${Date.now()}`;
-        logAttempt('PLACE_CLICK_SENT');
-        dispatch(
-          attemptStarted({
-            id: attemptId,
-            direction: lastSignal.signal,
-            stake: settings.defaultStake,
-            signalTimestamp: lastSignal.timestamp,
-            selection: slip?.selection ?? null,
-            odds: slip?.odds ?? null,
-          }),
-        );
-        logAttempt(`attempt=${attemptId} PENDING`);
+    (async () => {
+      const connectivity = await currentConnectivity();
+      const armed = await readFingerprint(settings.defaultStake).catch(() => null);
 
-        api.post('/bets/report', { stake: settings.defaultStake, direction: lastSignal.signal }).catch(() => {});
+      // Consume the signal here, at arming, not at the click. A duplicate or
+      // replayed signal arriving during the window must not start a second
+      // attempt, and an aborted attempt must never be resurrected.
+      dispatch(
+        attemptStarted({
+          id: attemptId,
+          direction: lastSignal.signal,
+          stake: settings.defaultStake,
+          signalTimestamp: lastSignal.timestamp,
+          selection: armed?.selection ?? null,
+          odds: armed?.odds ?? null,
+          marketType: armed?.marketType ?? null,
+          webViewToken: webViewTokenAtArm,
+          status: 'WAITING_TO_SUBMIT',
+        }),
+      );
+      logAttempt(`attempt=${attemptId} WAITING_TO_SUBMIT (${SUBMISSION_WINDOW_MS}ms)`);
 
-        // Re-arm the stake watcher for the next bet — but not if the user has
-        // already gone offline on this attempt, since touching the page then
-        // would work against an abandoned attempt.
-        setTimeout(() => {
-          if (store.getState().betAttempt.current?.status === 'OFFLINE_ABORT_REQUESTED') {
-            logAttempt('abort requested — skipping stake re-arm');
-            return;
-          }
-          fillAmount(profile, settings.defaultStake);
-        }, 600);
-      } else {
-        console.warn('Automation trigger failed:', result.message);
+      // Fail closed at arm time too, so an attempt that can never pass its
+      // final check does not sit pretending to wait.
+      if (connectivity !== 'online' || !armed || !armed.marketType) {
+        const reason = connectivity !== 'online'
+          ? (connectivity === 'offline' ? 'offline-during-window' : 'connectivity-unknown')
+          : !armed ? 'slip-unreadable' : 'market-type-unknown';
+        logAttempt(`attempt=${attemptId} ABORTED_BEFORE_SUBMISSION (${reason}) at arm`);
+        dispatch(abortedBeforeSubmission({ id: attemptId, reason }));
+        return;
       }
-    }));
+
+      timerRef.current = scheduleSubmission({
+        attemptId,
+        profile,
+        direction: lastSignal.signal,
+        stake: settings.defaultStake,
+        armed,
+        webViewTokenAtArm,
+        armedAt,
+        onSubmitted: () => {
+          dispatch(setLastTriggerResult({ success: true, message: 'submitted after waiting window' }));
+          api.post('/bets/report', { stake: settings.defaultStake, direction: lastSignal.signal }).catch(() => {});
+          setTimeout(() => {
+            const st = store.getState().betAttempt.current?.status;
+            if (st === 'OFFLINE_ABORT_REQUESTED' || st === 'ABORTED_BEFORE_SUBMISSION') {
+              logAttempt('abort requested — skipping stake re-arm');
+              return;
+            }
+            fillAmount(profile, settings.defaultStake);
+          }, 600);
+        },
+      });
+    })();
   }, [lastSignal, settings, activeType, dispatch]);
+
+  // Clear any armed timer on unmount. Belt and braces: the decision itself
+  // refuses a superseded or stale attempt whether or not its timer survived.
+  useEffect(
+    () => () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    },
+    [],
+  );
 };

@@ -9,6 +9,7 @@ import {
   buildReadOpenBetsScript,
   buildCancelBetScript,
   buildReadBetSlipScript,
+  buildDetectMarketTypeScript,
 } from './buildInjectionScript';
 import { getWebViewRef, measureWebView } from './webviewRefRegistry';
 import { tapAt } from './nativeTap';
@@ -20,6 +21,7 @@ import {
   OpenBetsRead,
   CancelResult,
   BetSlipRead,
+  MarketTypeRead,
 } from './types';
 
 const RESPONSE_TIMEOUT_MS = 5000;
@@ -226,6 +228,22 @@ export const readBetSlip = (): Promise<AutomationResult> => {
   return runScript(buildReadBetSlipScript(requestId), requestId, 2500).then((result) => {
     const slip = result.data as BetSlipRead | undefined;
     console.log(`[SLIP] ${result.message}` + (slip ? ` → "${slip.selection}" @ ${slip.odds ?? '?'}` : ''));
+    return result;
+  });
+};
+
+/**
+ * Which market the open slip belongs to. Read-only.
+ *
+ * Returns null for the type whenever it cannot be established. Callers must
+ * not substitute a default: this guard is only specified for Match Odds, and
+ * acting on a guess would apply it to a market it was never tested against.
+ */
+export const detectMarketType = (): Promise<AutomationResult> => {
+  const requestId = generateRequestId();
+  return runScript(buildDetectMarketTypeScript(requestId), requestId, 2500).then((result) => {
+    const m = result.data as MarketTypeRead | undefined;
+    console.log(`[MARKET] ${result.message}` + (m ? ` (confidence=${m.confidence}, depth=${m.depth})` : ''));
     return result;
   });
 };

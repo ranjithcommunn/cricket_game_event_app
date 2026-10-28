@@ -18,8 +18,30 @@ export type WebViewHandle = React.ComponentRef<typeof WebView>;
 // call injectJavaScript on whichever WebView is actually on screen.
 let webviewRef: WebViewHandle | null = null;
 
+/**
+ * Monotonic identity for the mounted WebView.
+ *
+ * An armed attempt records this, and the guard refuses to submit if it has
+ * moved: a reloaded page is not the page the bet was validated against, and
+ * the slip that was checked may no longer exist.
+ */
+let webViewToken = 0;
+export const getWebViewToken = (): number => webViewToken;
+
 export const setWebViewRef = (ref: WebViewHandle | null): void => {
+  if (ref !== webviewRef) webViewToken += 1;
   webviewRef = ref;
+};
+
+/**
+ * Record that the page navigated or reloaded.
+ *
+ * Called on every load, because the ref object survives a page reload
+ * unchanged: relying on ref identity alone would leave an attempt armed
+ * against a slip that no longer exists on the newly loaded page.
+ */
+export const markWebViewLoaded = (): void => {
+  webViewToken += 1;
 };
 
 export const getWebViewRef = (): WebViewHandle | null => webviewRef;

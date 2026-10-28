@@ -6,7 +6,7 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { HomeStackParamList } from '../../navigation/types';
 import { useAppDispatch } from '../../store/hooks';
 import { setActiveWebView } from '../../store/activeWebViewSlice';
-import { setWebViewRef, type WebViewHandle } from '../../automation/webviewRefRegistry';
+import { setWebViewRef, markWebViewLoaded, type WebViewHandle } from '../../automation/webviewRefRegistry';
 import { handleWebViewMessage, fillAmount } from '../../automation/automationEngine';
 import { useSettingsQuery } from '../../api/settingsApi';
 import { SELECTOR_PROFILE_REGISTRY } from '../../config/selectorProfiles';
@@ -212,6 +212,9 @@ const WebViewScreen: React.FC<Props> = ({ route, navigation }) => {
   // yet (per PRD §2.5: foreground + loaded only).
   const handleLoadEnd = () => {
     setWebViewRef(webviewRef.current);
+    // The ref object is unchanged across a page reload, so the load itself is
+    // what invalidates an armed attempt.
+    markWebViewLoaded();
     dispatch(setActiveWebView({ type, url }));
     hasLoadedRef.current = true;
 

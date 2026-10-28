@@ -18,6 +18,12 @@ import { Direction } from '../types';
  *                         reason about.
  */
 export type BetAttemptStatus =
+  /** Held locally; NOTHING has been sent to the site yet. */
+  | 'WAITING_TO_SUBMIT'
+  /** The waiting window ended without submitting. No bet exists. */
+  | 'ABORTED_BEFORE_SUBMISSION'
+  /** The click was authorised and sent; the site's result is not yet known. */
+  | 'SUBMITTED_OUTCOME_UNKNOWN'
   | 'PENDING'
   | 'OFFLINE_ABORT_REQUESTED'
   | 'CONFIRMED_PLACED'
@@ -45,6 +51,12 @@ export interface BetAttempt {
    */
   selection: string | null;
   odds: number | null;
+  /** Market the slip belonged to when armed. Null means unidentified. */
+  marketType: string | null;
+  /** Identity of the WebView at arm time; a reload invalidates the attempt. */
+  webViewToken: number;
+  /** Why the attempt was abandoned, when it was. */
+  abortReason: string | null;
 }
 
 interface BetAttemptState {
@@ -77,18 +89,25 @@ const betAttemptSlice = createSlice({
         signalTimestamp: string | null;
         selection?: string | null;
         odds?: number | null;
+        marketType?: string | null;
+        webViewToken?: number;
+        status?: BetAttemptStatus;
       }>,
     ) {
-      const { id, direction, stake, signalTimestamp, selection, odds } = action.payload;
+      const { id, direction, stake, signalTimestamp, selection, odds, marketType, webViewToken, status } =
+        action.payload;
       state.current = {
         id,
         createdAt: Date.now(),
-        status: 'PENDING',
+        status: status ?? 'PENDING',
         direction,
         stake,
         signalTimestamp,
         selection: selection ?? null,
         odds: odds ?? null,
+        marketType: marketType ?? null,
+        webViewToken: webViewToken ?? 0,
+        abortReason: null,
       };
       if (signalTimestamp) {
         state.consumedSignalTimestamps.push(signalTimestamp);
@@ -103,13 +122,47 @@ const betAttemptSlice = createSlice({
      * late-arriving offline event cannot reopen an already-settled attempt.
      */
     offlineAbortRequested(state) {
-      if (state.current?.status === 'PENDING') {
-        state.current.status = 'OFFLINE_ABORT_REQUESTED';
+      const c = state.current;
+      if (!c) return;
+      // Before submission, going offline means no bet was ever sent, and that
+      // is a materially different claim from the post-submission case.
+      if (c.status === 'WAITING_TO_SUBMIT') {
+        c.status = 'ABORTED_BEFORE_SUBMISSION';
+        c.abortReason = 'offline-during-window';
+        return;
+      }
+      if (c.status === 'PENDING' || c.status === 'SUBMITTED_OUTCOME_UNKNOWN') {
+        c.status = 'OFFLINE_ABORT_REQUESTED';
       }
     },
 
     attemptStatusSet(state, action: PayloadAction<BetAttemptStatus>) {
       if (state.current) state.current.status = action.payload;
+    },
+
+    /**
+     * Abandon before anything was sent. Only a waiting attempt can be aborted
+     * this way: once submitted there is no longer any claim we can make about
+     * the bet not existing, and the reducer must not allow one.
+     */
+    abortedBeforeSubmission(state, action: PayloadAction<{ id: string; reason: string }>) {
+      const c = state.current;
+      if (!c || c.id !== action.payload.id) return;
+      if (c.status !== 'WAITING_TO_SUBMIT') return;
+      c.status = 'ABORTED_BEFORE_SUBMISSION';
+      c.abortReason = action.payload.reason;
+    },
+
+    /**
+     * The click was authorised and sent. Guarded on the same id and on the
+     * waiting state, so a stale timer cannot mark an unrelated attempt as
+     * submitted.
+     */
+    submissionSent(state, action: PayloadAction<{ id: string }>) {
+      const c = state.current;
+      if (!c || c.id !== action.payload.id) return;
+      if (c.status !== 'WAITING_TO_SUBMIT') return;
+      c.status = 'SUBMITTED_OUTCOME_UNKNOWN';
     },
 
     attemptCleared(state) {
@@ -122,6 +175,8 @@ export const {
   attemptStarted,
   offlineAbortRequested,
   attemptStatusSet,
+  abortedBeforeSubmission,
+  submissionSent,
   attemptCleared,
 } = betAttemptSlice.actions;
 

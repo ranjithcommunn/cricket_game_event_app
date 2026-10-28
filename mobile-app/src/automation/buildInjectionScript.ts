@@ -1082,3 +1082,105 @@ export const buildReadBetSlipScript = (requestId: string): string => `
 })();
 true;
 `;
+
+/**
+ * Identify which market the currently-open bet slip belongs to.
+ *
+ * Read-only.
+ *
+ * The slip itself does not name its market on the sites inspected, but it is
+ * rendered INSIDE the market's own section, so the nearest ancestor carrying a
+ * recognised market heading identifies it. Where no such heading is found the
+ * answer is null — which callers must treat as "unknown", never as a default.
+ *
+ * Confidence is reported alongside the type, because this has only been
+ * verified against one site's DOM and the app targets around forty skins. A
+ * caller that cannot tolerate a wrong answer should require 'high'.
+ */
+export const buildDetectMarketTypeScript = (requestId: string): string => `
+(function() {
+  function post(payload) {
+    window.ReactNativeWebView.postMessage(JSON.stringify(Object.assign({
+      source: 'cricket-signal-automation',
+      requestId: ${JSON.stringify(requestId)}
+    }, payload)));
+  }
+  function clean(s) { return (s || '').replace(/\\s+/g, ' ').trim(); }
+  function visible(el) {
+    if (!el || !el.getBoundingClientRect) return false;
+    var r = el.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) return false;
+    var st = window.getComputedStyle(el);
+    return st.visibility !== 'hidden' && st.display !== 'none';
+  }
+
+  // Headings as the sites write them. Order matters: the more specific label
+  // must be tested first, since "match odds" would otherwise also satisfy a
+  // bare "odds" test.
+  var MARKETS = [
+    { type: 'MATCH_ODDS', re: /\\bmatch\\s*odds\\b/i },
+    { type: 'BOOKMAKER', re: /\\bbook\\s*maker\\b|\\bbookmaker\\b/i },
+    { type: 'FANCY',     re: /\\bfancy\\b|\\bsession\\b/i },
+    { type: 'TIED_MATCH',re: /\\btied\\s*match\\b/i },
+    { type: 'WINNER',    re: /\\bwinner\\b|\\bto\\s*win\\b/i }
+  ];
+
+  try {
+    // Locate the open slip: smallest visible block holding a Place Bet control
+    // and a "<selection> @ <price>" line.
+    var slip = null, slipLen = 1e9;
+    var all = document.querySelectorAll('div, section, form, table');
+    for (var i = 0; i < all.length; i++) {
+      var el = all[i];
+      if (!visible(el)) continue;
+      var t = clean(el.innerText || '');
+      if (t.length < 15 || t.length > 1200) continue;
+      if (!/place\\s*bet/i.test(t)) continue;
+      if (!/@\\s*\\d{1,3}(?:\\.\\d{1,2})?/.test(t)) continue;
+      if (t.length < slipLen) { slip = el; slipLen = t.length; }
+    }
+    if (!slip) { post({ success: false, message: 'no open bet slip' }); return; }
+
+    // Walk up. The first ancestor whose text begins with a market heading -
+    // and which is not simply the whole page - names the market.
+    var node = slip.parentElement, depth = 0, found = null, heading = '';
+    while (node && depth < 12) {
+      var nt = clean(node.innerText || '');
+      // Ignore containers so large they are effectively the page: they would
+      // match every heading at once and tell us nothing.
+      if (nt.length < 4000) {
+        for (var m = 0; m < MARKETS.length; m++) {
+          if (MARKETS[m].re.test(nt)) {
+            // Only accept when exactly one market heading is present, so a
+            // container spanning two markets cannot be read as either.
+            var hits = 0;
+            for (var k = 0; k < MARKETS.length; k++) if (MARKETS[k].re.test(nt)) hits++;
+            if (hits === 1) {
+              found = MARKETS[m].type;
+              heading = nt.slice(0, 60);
+            }
+            break;
+          }
+        }
+      }
+      if (found) break;
+      node = node.parentElement;
+      depth++;
+    }
+
+    post({
+      success: true,
+      message: found ? 'market: ' + found : 'market could not be identified',
+      data: {
+        marketType: found,
+        confidence: found ? (depth <= 4 ? 'high' : 'low') : 'none',
+        heading: heading,
+        depth: depth
+      }
+    });
+  } catch (e) {
+    post({ success: false, message: 'market detect failed: ' + (e && e.message ? e.message : String(e)) });
+  }
+})();
+true;
+`;

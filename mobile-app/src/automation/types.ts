@@ -64,6 +64,13 @@ export interface BetSlipRead {
   slipText: string;
 }
 
+export interface MarketTypeRead {
+  marketType: string | null;
+  confidence: 'high' | 'low' | 'none';
+  heading: string;
+  depth: number;
+}
+
 export interface OpenBetsRead {
   bets: ParsedBet[];
   /** Whether a bets view is actually on screen right now. */
