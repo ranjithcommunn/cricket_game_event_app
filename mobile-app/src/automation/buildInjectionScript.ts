@@ -845,6 +845,10 @@ export const buildReadOpenBetsScript = (requestId: string): string => `
       // control or an editable amount; a market row carries a price button.
       if (/place\\s*bet|min stake|max stake|edit stake|clear|being processed|please wait/i.test(t)) continue;
       if (el.querySelector('input:not([readonly]):not([disabled]), textarea')) continue;
+      // A placed bet states whether it is matched. Live market rows carry a
+      // price and a volume and look otherwise identical, which is how eight
+      // market rows were once read back as eight bets.
+      if (!/matched|unmatched/i.test(t)) continue;
       // keep the innermost: skip if this element contains an already-kept row
       var containsKept = false;
       for (var k = 0; k < rows.length; k++) { if (el.contains(rows[k]._el)) { containsKept = true; break; } }
@@ -891,8 +895,11 @@ export const buildReadOpenBetsScript = (requestId: string): string => `
 
     // Does the page even show a bets view right now? Distinguishes "no bets"
     // from "the open-bets panel is not open", which mean very different things.
+    // "OPEN BETS" appears on a button whether or not the list is showing, so
+    // the button's own text cannot be the signal. Require the status wording
+    // that only an actual list of bets renders.
     var pageText = (document.body ? document.body.innerText : '') || '';
-    var viewOpen = /open bets|my bets|unmatched|matched/i.test(pageText);
+    var viewOpen = /\\b(un)?matched\\b/i.test(pageText);
 
     post({
       success: true,
@@ -987,6 +994,10 @@ export const buildReadBetSlipScript = (requestId: string): string => `
   try {
     // The slip is the smallest visible block that holds both a price and a
     // Place Bet control.
+    // The block must carry the "<selection> @ <price>" line as well as the
+    // Place Bet control. Choosing merely the smallest block containing
+    // "Place Bet" lands on the footer, whose only numbers are the profit and
+    // the stake - which is how a profit of 460.00 was once recorded as odds.
     var best = null, bestLen = 1e9;
     var all = document.querySelectorAll('div, section, form, table');
     for (var i = 0; i < all.length; i++) {
@@ -995,24 +1006,41 @@ export const buildReadBetSlipScript = (requestId: string): string => `
       var t = clean(el.innerText || '');
       if (t.length < 15 || t.length > 1200) continue;
       if (!/place\\s*bet/i.test(t)) continue;
-      if (!/\\d+\\.\\d{1,2}/.test(t)) continue;
+      if (!/@\\s*\\d{1,3}(?:\\.\\d{1,2})?/.test(t)) continue;
       if (t.length < bestLen) { best = el; bestLen = t.length; }
+    }
+    if (!best) {
+      // Fall back to the "@" line on its own; better no slip than a wrong one.
+      var atEls = document.querySelectorAll('div, span, p, td');
+      for (var q = 0; q < atEls.length; q++) {
+        var qt = clean(atEls[q].innerText || '');
+        if (qt.length > 80 || !/@\\s*\\d{1,3}(?:\\.\\d{1,2})?/.test(qt)) continue;
+        if (!visible(atEls[q])) continue;
+        if (qt.length < bestLen) { best = atEls[q]; bestLen = qt.length; }
+      }
     }
     if (!best) { post({ success: false, message: 'no bet slip visible' }); return; }
 
     var text = clean(best.innerText || '');
     // Odds: prefer a value shown next to an "@" or in an odds field.
-    var oddsM = text.match(/@\\s*(\\d{1,3}(?:\\.\\d{1,2})?)/) || text.match(/\\b(\\d{1,3}\\.\\d{1,2})\\b/);
+    // Only the "@ price" form. A bare decimal in this block is just as likely
+    // to be the profit or the stake.
+    var oddsM = text.match(/@\\s*(\\d{1,3}(?:\\.\\d{1,2})?)/);
     // Selection: the first line that is not a number or a known label.
+    // The selection is whatever sits immediately before the "@".
     var selection = '';
-    var lines = (best.innerText || '').split(/\\n+/);
-    for (var j = 0; j < lines.length; j++) {
-      var L = clean(lines[j]);
-      if (!L || L.length < 3 || L.length > 70) continue;
-      if (/^[\\d.,+\\-\\s]+$/.test(L)) continue;
-      if (/odd value|amount|place bet|stake|clear|min|max|edit|processed|please wait|profit/i.test(L)) continue;
-      selection = L;
-      break;
+    var selM = text.match(/([A-Za-z][A-Za-z0-9 .'&\\/-]{2,60}?)\\s*@\\s*\\d/);
+    if (selM) selection = clean(selM[1]);
+    if (!selection) {
+      var lines = (best.innerText || '').split(/\\n+/);
+      for (var j = 0; j < lines.length; j++) {
+        var L = clean(lines[j]);
+        if (!L || L.length < 3 || L.length > 70) continue;
+        if (/^[\\d.,+\\-\\s]+$/.test(L)) continue;
+        if (/odd value|amount|place bet|stake|clear|min|max|edit|processed|please wait|profit|total/i.test(L)) continue;
+        selection = L;
+        break;
+      }
     }
     post({
       success: true,
