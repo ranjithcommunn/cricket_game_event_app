@@ -84,7 +84,7 @@ export const useSignalAutomation = (): void => {
 
     (async () => {
       const connectivity = await currentConnectivity();
-      const armed = await readFingerprint(settings.defaultStake).catch(() => null);
+      const armed = await readFingerprint(settings.defaultStake, 'arm').catch(() => null);
 
       // Consume the signal here, at arming, not at the click. A duplicate or
       // replayed signal arriving during the window must not start a second

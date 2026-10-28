@@ -8,6 +8,7 @@ import { reconcile, cancelIfUnmatched, type Reconciliation } from '../automation
 import { useAppDispatch } from '../store/hooks';
 import { attemptStatusSet } from '../store/betAttemptSlice';
 import { describeAbort, type AbortReason } from '../automation/submissionGuard';
+import { isDiagnosticMode, setDiagnosticMode } from '../config/diagnostics';
 
 /**
  * Phase 1 status strip for an in-flight bet attempt.
@@ -28,6 +29,7 @@ const BetAttemptBanner: React.FC = () => {
   const [rec, setRec] = useState<Reconciliation | null>(null);
   const [busy, setBusy] = useState(false);
   const [showLog, setShowLog] = useState(false);
+  const [diag, setDiag] = useState(isDiagnosticMode());
   const insets = useSafeAreaInsets();
 
   useEffect(() => subscribeAttemptLog(() => setLog(getAttemptLog())), []);
@@ -106,6 +108,15 @@ const BetAttemptBanner: React.FC = () => {
         <Pressable onPress={() => setShowLog((v) => !v)} style={styles.btn} hitSlop={10}>
           <Text style={styles.btnText}>{showLog ? 'Hide log' : `Log (${log.length})`}</Text>
         </Pressable>
+
+        {/* Shown always, so it is never ambiguous whether this build can bet. */}
+        <Pressable
+          onPress={() => { setDiagnosticMode(!diag); setDiag(!diag); }}
+          style={[styles.btn, diag && styles.diagOn]}
+          hitSlop={10}
+        >
+          <Text style={styles.btnText}>{diag ? 'DIAGNOSTIC (no bets)' : 'LIVE betting'}</Text>
+        </Pressable>
       </View>
 
       {rec && <Text style={styles.summary}>{rec.summary}</Text>}
@@ -164,6 +175,7 @@ const styles = StyleSheet.create({
   },
   barInterrupted: { borderColor: '#d9822b', borderWidth: 2 },
   barWaiting: { borderColor: '#1a73e8', borderWidth: 2 },
+  diagOn: { borderColor: '#0a7d32', backgroundColor: '#0a7d3222' },
   title: { color: colors.textPrimary, fontWeight: '700', fontSize: 13 },
   sub: { color: colors.textSecondary, fontSize: 11, marginTop: 2 },
   btn: {

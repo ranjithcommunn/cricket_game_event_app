@@ -5,6 +5,7 @@ const fp = (over: Partial<SubmissionFingerprint> = {}): SubmissionFingerprint =>
   odds: 5.6,
   stake: 100,
   marketType: 'MATCH_ODDS',
+  side: 'BACK',
   ...over,
 });
 
@@ -93,10 +94,6 @@ describe('pre-submission guard', () => {
       .toEqual({ decision: 'abort', reason: 'odds-changed' });
   });
 
-  it('tolerates a one-tick odds drift', () => {
-    expect(decideSubmission(base({ current: fp({ odds: 5.65 }) }))).toEqual({ decision: 'submit' });
-  });
-
   it('refuses when the price became unreadable, rather than treating it as unchanged', () => {
     expect(decideSubmission(base({ current: fp({ odds: null }) })))
       .toEqual({ decision: 'abort', reason: 'odds-changed' });
@@ -131,5 +128,87 @@ describe('pre-submission guard', () => {
   it('never submits when more than one check fails', () => {
     const r = decideSubmission(base({ connectivity: 'offline', current: null, webViewTokenNow: 99 }));
     expect(r.decision).toBe('abort');
+  });
+});
+
+/**
+ * The six behaviours the diagnostic run is meant to establish on Mahakal365.
+ *
+ * Four of them are decisions, and are pinned here rather than left to a manual
+ * run: a manual check confirms one occurrence, a test keeps it true.
+ */
+describe('diagnostic-mode verification', () => {
+  const diag = (over: Partial<FinalCheckInput> = {}) => base({ diagnosticMode: true, ...over });
+
+  it('never authorises a click, even when every other check passes', () => {
+    // Same inputs that produce `submit` in the live case.
+    expect(decideSubmission(base())).toEqual({ decision: 'submit' });
+    expect(decideSubmission(diag())).toEqual({ decision: 'abort', reason: 'diagnostic-mode' });
+  });
+
+  it('still reports the real reason when something else fails first', () => {
+    // Diagnostic mode is evaluated last, so a diagnostic run exercises and
+    // surfaces the genuine failure instead of masking it.
+    expect(decideSubmission(diag({ connectivity: 'offline' })))
+      .toEqual({ decision: 'abort', reason: 'offline-during-window' });
+    expect(decideSubmission(diag({ webViewTokenNow: 99 })))
+      .toEqual({ decision: 'abort', reason: 'webview-changed' });
+  });
+
+  it('internet OFF during the countdown aborts', () => {
+    expect(decideSubmission(diag({ connectivity: 'offline' })).decision).toBe('abort');
+  });
+
+  it('internet ON again never replays an aborted attempt', () => {
+    // Reconnection cannot change the stored status, and a non-waiting attempt
+    // is refused regardless of how healthy everything else looks.
+    expect(decideSubmission(base({ liveStatus: 'ABORTED_BEFORE_SUBMISSION', connectivity: 'online' })))
+      .toEqual({ decision: 'abort', reason: 'attempt-not-waiting' });
+  });
+
+  it('WebView reload invalidates the attempt', () => {
+    expect(decideSubmission(base({ webViewTokenNow: base().webViewTokenAtArm + 1 })))
+      .toEqual({ decision: 'abort', reason: 'webview-changed' });
+  });
+
+  it('a duplicate admin signal cannot authorise a second click', () => {
+    // The second signal creates a new live attempt id; the first timer is then
+    // refused on identity.
+    expect(decideSubmission(base({ liveAttemptId: 'att_2' })))
+      .toEqual({ decision: 'abort', reason: 'attempt-superseded' });
+  });
+
+  it('Bookmaker is not accepted where Match Odds was armed', () => {
+    expect(decideSubmission(base({ current: fp({ marketType: 'BOOKMAKER' }) })))
+      .toEqual({ decision: 'abort', reason: 'market-type-unknown' });
+    expect(decideSubmission(base({ current: fp({ marketType: 'FANCY' }) })))
+      .toEqual({ decision: 'abort', reason: 'market-type-unknown' });
+  });
+});
+
+describe('exact odds matching', () => {
+  it('rejects a one-tick drift that the old tolerance allowed', () => {
+    expect(decideSubmission(base({ current: fp({ odds: 5.65 }) })))
+      .toEqual({ decision: 'abort', reason: 'odds-changed' });
+    expect(decideSubmission(base({ current: fp({ odds: 5.61 }) })))
+      .toEqual({ decision: 'abort', reason: 'odds-changed' });
+  });
+
+  it('accepts an identical price', () => {
+    expect(decideSubmission(base({ current: fp({ odds: 5.6 }) }))).toEqual({ decision: 'submit' });
+  });
+});
+
+describe('side (Back/Lay)', () => {
+  it('refuses when the side flipped', () => {
+    expect(decideSubmission(base({ armed: fp({ side: 'BACK' }), current: fp({ side: 'LAY' }) })))
+      .toEqual({ decision: 'abort', reason: 'side-changed' });
+  });
+
+  it('refuses when the side is unknown on either reading', () => {
+    expect(decideSubmission(base({ current: fp({ side: null }) })))
+      .toEqual({ decision: 'abort', reason: 'side-unknown' });
+    expect(decideSubmission(base({ armed: fp({ side: null }) })))
+      .toEqual({ decision: 'abort', reason: 'side-unknown' });
   });
 });

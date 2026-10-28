@@ -1071,10 +1071,32 @@ export const buildReadBetSlipScript = (requestId: string): string => `
         break;
       }
     }
+    // Side (BACK / LAY). Taken from explicit wording or from the slip's own
+    // colour convention only where the site states it in text; a guess here
+    // would let a lay bet be revalidated against a back bet.
+    var side = null;
+    if (/\\blay\\b/i.test(text) && !/\\bback\\b/i.test(text)) side = 'LAY';
+    else if (/\\bback\\b/i.test(text) && !/\\blay\\b/i.test(text)) side = 'BACK';
+    else {
+      // Both words present (e.g. a column header) - look for the one attached
+      // to the selected runner instead, and leave null if still ambiguous.
+      var m2 = text.match(/\\b(back|lay)\\b[^@]{0,40}@/i);
+      if (m2) side = m2[1].toUpperCase();
+    }
+
     post({
       success: true,
       message: 'slip read',
-      data: { selection: selection, odds: oddsM ? parseFloat(oddsM[1]) : null, slipText: text.slice(0, 200) }
+      data: {
+        selection: selection,
+        odds: oddsM ? parseFloat(oddsM[1]) : null,
+        side: side,
+        stakeOnSlip: (function () {
+          var sm = text.match(/total\\s*amount[^0-9]{0,20}(\\d{1,7}(?:\\.\\d{1,2})?)/i);
+          return sm ? parseFloat(sm[1]) : null;
+        })(),
+        slipText: text.slice(0, 200)
+      }
     });
   } catch (e) {
     post({ success: false, message: 'slip read failed: ' + (e && e.message ? e.message : String(e)) });

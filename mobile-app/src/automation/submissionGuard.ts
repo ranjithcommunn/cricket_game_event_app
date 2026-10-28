@@ -28,7 +28,10 @@ export type AbortReason =
   | 'odds-changed'
   | 'stake-changed'
   | 'market-type-unknown'
+  | 'side-changed'
+  | 'side-unknown'
   | 'slip-unreadable'
+  | 'diagnostic-mode'
   | 'window-expired';
 
 /** What the slip said when the attempt was created. */
@@ -37,6 +40,8 @@ export interface SubmissionFingerprint {
   odds: number | null;
   stake: number;
   marketType: string | null;
+  /** BACK or LAY. Null when the slip did not state it unambiguously. */
+  side: string | null;
 }
 
 export interface FinalCheckInput {
@@ -56,12 +61,22 @@ export interface FinalCheckInput {
   /** Elapsed ms since the attempt was armed. */
   elapsedMs: number;
   windowMs: number;
+  /** When true the guard never authorises a click, whatever else holds. */
+  diagnosticMode?: boolean;
   /** How long past the window an attempt may still fire before it is stale. */
   graceMs: number;
 }
 
-/** Odds drift a tick between arming and submitting; a change beyond this is a different bet. */
-const ODDS_TOLERANCE = 0.051;
+/**
+ * Odds must match EXACTLY.
+ *
+ * A tolerance was allowed previously on the grounds that the price drifts a
+ * tick between arming and submitting. That is true, but a drifted price is a
+ * different bet from the one the user was shown, and accepting it means
+ * submitting at odds nobody approved. The epsilon below is for float
+ * representation only — 5.6 parsed twice — not a tolerance band.
+ */
+const FLOAT_EPSILON = 1e-9;
 
 const sameSelection = (a: string | null, b: string | null): boolean => {
   if (a == null || b == null) return a === b;
@@ -117,7 +132,7 @@ export const decideSubmission = (input: FinalCheckInput): GuardOutcome => {
   if (
     input.armed.odds != null &&
     input.current.odds != null &&
-    Math.abs(input.armed.odds - input.current.odds) > ODDS_TOLERANCE
+    Math.abs(input.armed.odds - input.current.odds) > FLOAT_EPSILON
   ) {
     return { decision: 'abort', reason: 'odds-changed' };
   }
@@ -133,6 +148,16 @@ export const decideSubmission = (input: FinalCheckInput): GuardOutcome => {
     return { decision: 'abort', reason: 'stake-changed' };
   }
 
+  // Side must be known on both readings and identical. An unknown side is not
+  // a match: revalidating a lay bet against a back bet would pass every other
+  // check while betting the opposite way.
+  if (!input.armed.side || !input.current.side) {
+    return { decision: 'abort', reason: 'side-unknown' };
+  }
+  if (input.armed.side !== input.current.side) {
+    return { decision: 'abort', reason: 'side-changed' };
+  }
+
   // 6. Market type must be known and unchanged. The app cannot currently tell
   //    Match Odds from Bookmaker/Fancy on every site, and this guard is only
   //    safe for the market it was specified against.
@@ -141,6 +166,13 @@ export const decideSubmission = (input: FinalCheckInput): GuardOutcome => {
   }
   if (input.armed.marketType !== input.current.marketType) {
     return { decision: 'abort', reason: 'market-type-unknown' };
+  }
+
+  // Checked last on purpose: everything above still runs, so a diagnostic run
+  // exercises and reports the real decision path rather than short-circuiting
+  // at the top and proving nothing.
+  if (input.diagnosticMode) {
+    return { decision: 'abort', reason: 'diagnostic-mode' };
   }
 
   return { decision: 'submit' };
@@ -158,6 +190,9 @@ export const describeAbort = (reason: AbortReason): string =>
     'odds-changed': 'The odds changed during the wait — nothing was submitted.',
     'stake-changed': 'The stake changed during the wait — nothing was submitted.',
     'market-type-unknown': 'Market type could not be confirmed — nothing was submitted.',
+    'side-changed': 'Back/Lay side changed during the wait — nothing was submitted.',
+    'side-unknown': 'Back/Lay side could not be confirmed — nothing was submitted.',
+    'diagnostic-mode': 'Diagnostic mode: all checks passed, but no bet is ever submitted.',
     'slip-unreadable': 'The bet slip could not be re-read — nothing was submitted.',
     'window-expired': 'The waiting window lapsed — nothing was submitted.',
   })[reason];

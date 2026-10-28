@@ -5,6 +5,7 @@ import { readBetSlip, detectMarketType, triggerAutomation } from '../automation/
 import { getWebViewToken } from '../automation/webviewRefRegistry';
 import { decideSubmission, describeAbort, type SubmissionFingerprint } from '../automation/submissionGuard';
 import { logAttempt } from '../utils/attemptLog';
+import { isDiagnosticMode } from '../config/diagnostics';
 import type { SelectorProfile } from '../config/selectorProfiles';
 import type { Direction } from '../types';
 import type { AutomationResult, BetSlipRead, MarketTypeRead } from '../automation/types';
@@ -32,21 +33,59 @@ export const currentConnectivity = async (): Promise<Connectivity> => {
   }
 };
 
-/** Read the slip and its market in one pass, for arming and for revalidation. */
-export const readFingerprint = async (stake: number): Promise<SubmissionFingerprint | null> => {
+/**
+ * Read the slip and its market in one pass, for arming and for revalidation.
+ *
+ * Every field, and every reason a field is absent, is logged. A guard that
+ * declines to bet is only useful if you can see WHY it declined — otherwise a
+ * detector failing silently is indistinguishable from a site that is simply
+ * not offering the bet.
+ */
+export const readFingerprint = async (
+  stake: number,
+  phase: 'arm' | 'revalidate',
+): Promise<SubmissionFingerprint | null> => {
   const [slipRes, marketRes]: AutomationResult[] = await Promise.all([
     readBetSlip().catch(() => ({ success: false, message: 'slip read threw' }) as AutomationResult),
     detectMarketType().catch(() => ({ success: false, message: 'market detect threw' }) as AutomationResult),
   ]);
-  if (!slipRes.success) return null;
-  const slip = slipRes.data as BetSlipRead | undefined;
-  if (!slip) return null;
+
+  const slip = slipRes.success ? (slipRes.data as BetSlipRead | undefined) : undefined;
   const market = marketRes.success ? (marketRes.data as MarketTypeRead | undefined) : undefined;
+
   // Only a high-confidence reading counts. The detector has been verified
   // against one site's DOM and the app targets many skins, so a low-confidence
   // answer is treated as no answer.
-  const marketType = market && market.confidence === 'high' ? market.marketType : null;
-  return { selection: slip.selection || null, odds: slip.odds, stake, marketType };
+  const accepted = market && market.confidence === 'high' ? market.marketType : null;
+
+  const why = !marketRes.success
+    ? `detect failed: ${marketRes.message}`
+    : !market
+      ? 'no data returned'
+      : !market.marketType
+        ? 'no single market heading found in 12 ancestors'
+        : market.confidence !== 'high'
+          ? `confidence=${market.confidence} (heading ${market.depth} levels up) — treated as unknown`
+          : 'ok';
+
+  logAttempt(
+    `[${phase}] market=${accepted ?? 'UNKNOWN'} confidence=${market?.confidence ?? 'none'} ` +
+      `heading="${market?.heading ?? ''}" depth=${market?.depth ?? '-'} reason=${why}`,
+  );
+  logAttempt(
+    `[${phase}] selection="${slip?.selection ?? ''}" side=${slip?.side ?? 'UNKNOWN'} ` +
+      `odds=${slip?.odds ?? 'null'} stake=${stake} slipStake=${slip?.stakeOnSlip ?? 'null'}` +
+      (slipRes.success ? '' : ` slipError="${slipRes.message}"`),
+  );
+
+  if (!slip) return null;
+  return {
+    selection: slip.selection || null,
+    odds: slip.odds,
+    stake,
+    marketType: accepted,
+    side: slip.side,
+  };
 };
 
 /**
@@ -75,7 +114,7 @@ export const scheduleSubmission = (args: {
     const connectivity = await currentConnectivity();
     // Re-read AFTER the connectivity check: if we are offline the read will
     // fail anyway, and the decision below treats that as reason to abort.
-    const current = await readFingerprint(args.stake).catch(() => null);
+    const current = await readFingerprint(args.stake, 'revalidate').catch(() => null);
 
     const outcome = decideSubmission({
       attemptId: args.attemptId,
@@ -89,7 +128,19 @@ export const scheduleSubmission = (args: {
       elapsedMs: Date.now() - args.armedAt,
       windowMs,
       graceMs: GRACE_MS,
+      diagnosticMode: isDiagnosticMode(),
     });
+
+    // The full comparison, so a refusal can be read off the log directly.
+    logAttempt(
+      `[decide] armed{sel="${args.armed.selection ?? ''}" side=${args.armed.side ?? '?'} ` +
+        `odds=${args.armed.odds ?? 'null'} stake=${args.armed.stake} mkt=${args.armed.marketType ?? '?'}} ` +
+        `now{sel="${current?.selection ?? ''}" side=${current?.side ?? '?'} ` +
+        `odds=${current?.odds ?? 'null'} stake=${current?.stake ?? 'null'} mkt=${current?.marketType ?? '?'}} ` +
+        `net=${connectivity} wv=${args.webViewTokenAtArm}->${getWebViewToken()} ` +
+        `elapsed=${Date.now() - args.armedAt}ms → ${outcome.decision}` +
+        (outcome.decision === 'abort' ? `(${outcome.reason})` : ''),
+    );
 
     if (outcome.decision === 'abort') {
       logAttempt(`attempt=${args.attemptId} ABORTED_BEFORE_SUBMISSION (${outcome.reason})`);

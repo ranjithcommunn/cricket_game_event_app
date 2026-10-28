@@ -61,6 +61,10 @@ export interface ParsedBet {
 export interface BetSlipRead {
   selection: string;
   odds: number | null;
+  /** BACK or LAY. Null when the slip does not state it unambiguously. */
+  side: string | null;
+  /** Stake as the slip itself shows it, for cross-checking our own setting. */
+  stakeOnSlip: number | null;
   slipText: string;
 }
 
