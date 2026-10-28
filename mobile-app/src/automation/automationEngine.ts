@@ -10,6 +10,7 @@ import {
   buildCancelBetScript,
   buildReadBetSlipScript,
   buildDetectMarketTypeScript,
+  buildSideCaptureScript,
 } from './buildInjectionScript';
 import { getWebViewRef, measureWebView } from './webviewRefRegistry';
 import { tapAt } from './nativeTap';
@@ -244,6 +245,21 @@ export const detectMarketType = (): Promise<AutomationResult> => {
   return runScript(buildDetectMarketTypeScript(requestId), requestId, 2500).then((result) => {
     const m = result.data as MarketTypeRead | undefined;
     console.log(`[MARKET] ${result.message}` + (m ? ` (confidence=${m.confidence}, depth=${m.depth})` : ''));
+    return result;
+  });
+};
+
+/**
+ * Install the BACK/LAY tap listener. Call once per page load.
+ *
+ * The slip states no side, so this is the only point at which it can be
+ * learned. Installing per load is also what makes the capture self-expiring:
+ * navigation or reload takes the page's state with it.
+ */
+export const installSideCapture = (): Promise<AutomationResult> => {
+  const requestId = generateRequestId();
+  return runScript(buildSideCaptureScript(requestId), requestId, 2500).then((result) => {
+    console.log(`[SIDE] ${result.message}`);
     return result;
   });
 };

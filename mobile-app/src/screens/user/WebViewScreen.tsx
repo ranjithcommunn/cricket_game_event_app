@@ -7,6 +7,7 @@ import { HomeStackParamList } from '../../navigation/types';
 import { useAppDispatch } from '../../store/hooks';
 import { setActiveWebView } from '../../store/activeWebViewSlice';
 import { setWebViewRef, markWebViewLoaded, type WebViewHandle } from '../../automation/webviewRefRegistry';
+import { installSideCapture } from '../../automation/automationEngine';
 import { handleWebViewMessage, fillAmount } from '../../automation/automationEngine';
 import { useSettingsQuery } from '../../api/settingsApi';
 import { SELECTOR_PROFILE_REGISTRY } from '../../config/selectorProfiles';
@@ -215,6 +216,8 @@ const WebViewScreen: React.FC<Props> = ({ route, navigation }) => {
     // The ref object is unchanged across a page reload, so the load itself is
     // what invalidates an armed attempt.
     markWebViewLoaded();
+    // Re-installed per load; the previous page's recorded tap goes with it.
+    installSideCapture();
     dispatch(setActiveWebView({ type, url }));
     hasLoadedRef.current = true;
 

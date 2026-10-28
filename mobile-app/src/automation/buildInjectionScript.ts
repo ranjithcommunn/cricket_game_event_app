@@ -1071,18 +1071,19 @@ export const buildReadBetSlipScript = (requestId: string): string => `
         break;
       }
     }
-    // Side (BACK / LAY). Taken from explicit wording or from the slip's own
-    // colour convention only where the site states it in text; a guess here
-    // would let a lay bet be revalidated against a back bet.
+    // Side (BACK / LAY).
+    //
+    // Only from wording the slip itself states unambiguously. On the sites
+    // inspected it states none, so this is usually null and the tap capture
+    // below is what actually answers it. Column headings are not consulted:
+    // "not solely from headings" in practice means not from headings at all,
+    // since a heading is present whichever cell was tapped.
     var side = null;
     if (/\\blay\\b/i.test(text) && !/\\bback\\b/i.test(text)) side = 'LAY';
     else if (/\\bback\\b/i.test(text) && !/\\blay\\b/i.test(text)) side = 'BACK';
-    else {
-      // Both words present (e.g. a column header) - look for the one attached
-      // to the selected runner instead, and leave null if still ambiguous.
-      var m2 = text.match(/\\b(back|lay)\\b[^@]{0,40}@/i);
-      if (m2) side = m2[1].toUpperCase();
-    }
+
+    var capture = null;
+    try { capture = window.__cricketSideCapture || null; } catch (e) { capture = null; }
 
     post({
       success: true,
@@ -1091,6 +1092,7 @@ export const buildReadBetSlipScript = (requestId: string): string => `
         selection: selection,
         odds: oddsM ? parseFloat(oddsM[1]) : null,
         side: side,
+        sideCapture: capture,
         stakeOnSlip: (function () {
           var sm = text.match(/total\\s*amount[^0-9]{0,20}(\\d{1,7}(?:\\.\\d{1,2})?)/i);
           return sm ? parseFloat(sm[1]) : null;
@@ -1202,6 +1204,111 @@ export const buildDetectMarketTypeScript = (requestId: string): string => `
     });
   } catch (e) {
     post({ success: false, message: 'market detect failed: ' + (e && e.message ? e.message : String(e)) });
+  }
+})();
+true;
+`;
+
+/**
+ * Install a listener that records which BACK/LAY cell the user tapped.
+ *
+ * The bet slip on these sites does not state the side anywhere — it shows only
+ * "<selection> @ <price>" — so reading the slip can never answer it. The side
+ * is only knowable at the moment the odds cell is tapped, which is what this
+ * captures.
+ *
+ * Side is taken ONLY from indicators the cell itself carries: the
+ * data-odd-type attribute, or a back/lay class on the cell or a close
+ * ancestor. Both conventions are already proven on these skins by the
+ * sibling chrome extension. Column position is deliberately NOT used: a
+ * mis-ordered or single-column layout would silently produce the wrong side,
+ * and the wrong side is a bet in the opposite direction.
+ *
+ * Installed once per page load, so navigation or reload discards whatever was
+ * captured, which is exactly the staleness behaviour required.
+ */
+export const buildSideCaptureScript = (requestId: string): string => `
+(function() {
+  function post(payload) {
+    window.ReactNativeWebView.postMessage(JSON.stringify(Object.assign({
+      source: 'cricket-signal-automation',
+      requestId: ${JSON.stringify(requestId)}
+    }, payload)));
+  }
+  try {
+    if (window.__cricketSideCaptureInstalled) {
+      post({ success: true, message: 'side capture already installed' });
+      return;
+    }
+    window.__cricketSideCaptureInstalled = true;
+    window.__cricketSideCapture = null;
+
+    function clean(s) { return (s || '').replace(/\\s+/g, ' ').trim(); }
+
+    // 1. data-odd-type="back|lay" — the strongest signal, used verbatim.
+    function fromDataAttr(el) {
+      for (var n = el, d = 0; n && d < 6; n = n.parentElement, d++) {
+        if (!n.getAttribute) continue;
+        var t = (n.getAttribute('data-odd-type') || n.getAttribute('data-side') || n.getAttribute('data-bet-type') || '').trim().toLowerCase();
+        if (t === 'back' || t === 'lay') return { side: t.toUpperCase(), via: 'data-odd-type', node: n };
+      }
+      return null;
+    }
+
+    // 2. A back/lay class on the cell or a close ancestor, including the
+    //    numbered variants (back1, lay2) these templates use for price depth.
+    function fromClass(el) {
+      for (var n = el, d = 0; n && d < 6; n = n.parentElement, d++) {
+        var cls = (n.className && typeof n.className === 'string') ? n.className.toLowerCase() : '';
+        if (!cls) continue;
+        var isBack = /\\bback\\d?\\b/.test(cls) || /\\bbg[-_]back\\b/.test(cls);
+        var isLay  = /\\blay\\d?\\b/.test(cls)  || /\\bbg[-_]lay\\b/.test(cls);
+        // Both present means the class is on a container holding each side;
+        // that tells us nothing about which was tapped.
+        if (isBack && !isLay) return { side: 'BACK', via: 'class', node: n };
+        if (isLay && !isBack) return { side: 'LAY', via: 'class', node: n };
+      }
+      return null;
+    }
+
+    // The runner name: nearest row-ish ancestor's first text line.
+    function selectionFor(el) {
+      for (var n = el, d = 0; n && d < 8; n = n.parentElement, d++) {
+        var t = (n.innerText || '');
+        if (!t) continue;
+        var first = clean(t.split(/\\n+/)[0] || '');
+        if (first && first.length >= 3 && first.length <= 60 && !/^[\\d.,%+\\-\\s]+$/.test(first)) {
+          return first;
+        }
+      }
+      return '';
+    }
+
+    document.addEventListener('click', function (ev) {
+      try {
+        var el = ev.target;
+        if (!el || !el.getAttribute) return;
+        var hit = fromDataAttr(el) || fromClass(el);
+        if (!hit) return;
+
+        // Price from the tapped cell itself, so the capture is tied to the
+        // exact price offered rather than to whatever the row shows elsewhere.
+        var cellText = clean(hit.node.innerText || el.innerText || '');
+        var priceM = cellText.match(/\\b(\\d{1,3}(?:\\.\\d{1,2})?)\\b/);
+
+        window.__cricketSideCapture = {
+          side: hit.side,
+          via: hit.via,
+          selection: selectionFor(el),
+          odds: priceM ? parseFloat(priceM[1]) : null,
+          at: Date.now()
+        };
+      } catch (e) { /* a capture failure must never break the page */ }
+    }, true); // capture phase: runs before the site's own handler can stop it
+
+    post({ success: true, message: 'side capture installed' });
+  } catch (e) {
+    post({ success: false, message: 'side capture failed: ' + (e && e.message ? e.message : String(e)) });
   }
 })();
 true;

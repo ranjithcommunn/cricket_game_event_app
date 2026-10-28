@@ -1,3 +1,5 @@
+import type { SideCapture } from './sideCapture';
+
 export interface AutomationResult {
   success: boolean;
   message: string;
@@ -61,8 +63,10 @@ export interface ParsedBet {
 export interface BetSlipRead {
   selection: string;
   odds: number | null;
-  /** BACK or LAY. Null when the slip does not state it unambiguously. */
+  /** BACK or LAY as the slip itself words it. Usually null: these slips say neither. */
   side: string | null;
+  /** The BACK/LAY cell tap recorded in the page, if any. */
+  sideCapture: SideCapture | null;
   /** Stake as the slip itself shows it, for cross-checking our own setting. */
   stakeOnSlip: number | null;
   slipText: string;

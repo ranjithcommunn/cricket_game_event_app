@@ -5,6 +5,7 @@ import { readBetSlip, detectMarketType, triggerAutomation } from '../automation/
 import { getWebViewToken } from '../automation/webviewRefRegistry';
 import { decideSubmission, describeAbort, type SubmissionFingerprint } from '../automation/submissionGuard';
 import { logAttempt } from '../utils/attemptLog';
+import { resolveCapturedSide, describeSideUnknown } from '../automation/sideCapture';
 import { isDiagnosticMode } from '../config/diagnostics';
 import type { SelectorProfile } from '../config/selectorProfiles';
 import type { Direction } from '../types';
@@ -72,8 +73,24 @@ export const readFingerprint = async (
     `[${phase}] market=${accepted ?? 'UNKNOWN'} confidence=${market?.confidence ?? 'none'} ` +
       `heading="${market?.heading ?? ''}" depth=${market?.depth ?? '-'} reason=${why}`,
   );
+  // The slip's own wording first, then the recorded tap. The tap is only
+  // accepted for a slip it demonstrably produced.
+  const resolved = slip?.side
+    ? { side: slip.side, via: 'slip-text' as const }
+    : resolveCapturedSide(slip?.sideCapture, { selection: slip?.selection ?? null, odds: slip?.odds ?? null }, Date.now());
+  // Narrow on the discriminating field rather than casting: the two arms
+  // carry different payloads and a cast would hide a future mismatch.
+  const side = resolved.side;
+  const sideVia = resolved.side !== null ? resolved.via : describeSideUnknown(resolved.reason);
+
   logAttempt(
-    `[${phase}] selection="${slip?.selection ?? ''}" side=${slip?.side ?? 'UNKNOWN'} ` +
+    `[${phase}] side=${side ?? 'UNKNOWN'} via=${sideVia} ` +
+      `capture={side=${slip?.sideCapture?.side ?? '-'} sel="${slip?.sideCapture?.selection ?? ''}" ` +
+      `odds=${slip?.sideCapture?.odds ?? '-'} via=${slip?.sideCapture?.via ?? '-'}}`,
+  );
+
+  logAttempt(
+    `[${phase}] selection="${slip?.selection ?? ''}" side=${side ?? 'UNKNOWN'} ` +
       `odds=${slip?.odds ?? 'null'} stake=${stake} slipStake=${slip?.stakeOnSlip ?? 'null'}` +
       (slipRes.success ? '' : ` slipError="${slipRes.message}"`),
   );
@@ -84,7 +101,7 @@ export const readFingerprint = async (
     odds: slip.odds,
     stake,
     marketType: accepted,
-    side: slip.side,
+    side,
   };
 };
 
