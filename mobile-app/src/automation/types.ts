@@ -69,6 +69,14 @@ export interface BetSlipRead {
   sideCapture: SideCapture | null;
   /** Stake as the slip itself shows it, for cross-checking our own setting. */
   stakeOnSlip: number | null;
+  /**
+   * Whether the slip's price is still among those the market lists for this
+   * runner. Null when the market row could not be read — which is unknown,
+   * not "stale", and must not abort on its own.
+   */
+  priceLive: boolean | null;
+  /** The prices the market currently lists, for the log. */
+  marketPrices: string;
   slipText: string;
 }
 

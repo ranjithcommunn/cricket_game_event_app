@@ -212,3 +212,29 @@ describe('side (Back/Lay)', () => {
       .toEqual({ decision: 'abort', reason: 'side-unknown' });
   });
 });
+
+/**
+ * The market moving underneath an open slip.
+ *
+ * The slip keeps whatever price it was opened at, so comparing it with itself
+ * can never detect this. Device runs showed the click being silently ignored
+ * whenever the price had moved — intermittently, which is what made it look
+ * like a flaky click rather than a dead price.
+ */
+describe('stale market price', () => {
+  it('aborts when the market no longer offers the slip price', () => {
+    expect(decideSubmission(base({ current: fp({ priceLive: false }) })))
+      .toEqual({ decision: 'abort', reason: 'price-no-longer-offered' });
+  });
+
+  it('submits when the price is still offered', () => {
+    expect(decideSubmission(base({ current: fp({ priceLive: true }) }))).toEqual({ decision: 'submit' });
+  });
+
+  // Unknown must not abort: an unreadable market row would otherwise refuse
+  // every bet on any layout the reader does not recognise.
+  it('treats an unreadable market as unknown, not stale', () => {
+    expect(decideSubmission(base({ current: fp({ priceLive: null }) }))).toEqual({ decision: 'submit' });
+    expect(decideSubmission(base({ current: fp({ priceLive: undefined }) }))).toEqual({ decision: 'submit' });
+  });
+});

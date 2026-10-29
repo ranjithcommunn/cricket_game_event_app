@@ -57,6 +57,15 @@ export interface BetAttempt {
   webViewToken: number;
   /** Why the attempt was abandoned, when it was. */
   abortReason: string | null;
+  /**
+   * What the page did in response to the click.
+   *
+   * Separate from status: the status says we authorised and dispatched a
+   * click, this says whether the page reacted. A click the page ignored is
+   * still a dispatched click, so the two must not be collapsed — but the user
+   * must not be told "submitted" when nothing visibly happened either.
+   */
+  clickEffect: 'accepted' | 'no-visible-effect' | null;
 }
 
 interface BetAttemptState {
@@ -108,6 +117,7 @@ const betAttemptSlice = createSlice({
         marketType: marketType ?? null,
         webViewToken: webViewToken ?? 0,
         abortReason: null,
+        clickEffect: null,
       };
       if (signalTimestamp) {
         state.consumedSignalTimestamps.push(signalTimestamp);
@@ -158,6 +168,12 @@ const betAttemptSlice = createSlice({
      * waiting state, so a stale timer cannot mark an unrelated attempt as
      * submitted.
      */
+    clickEffectRecorded(state, action: PayloadAction<{ id: string; effect: 'accepted' | 'no-visible-effect' }>) {
+      const c = state.current;
+      if (!c || c.id !== action.payload.id) return;
+      c.clickEffect = action.payload.effect;
+    },
+
     submissionSent(state, action: PayloadAction<{ id: string }>) {
       const c = state.current;
       if (!c || c.id !== action.payload.id) return;
@@ -177,6 +193,7 @@ export const {
   attemptStatusSet,
   abortedBeforeSubmission,
   submissionSent,
+  clickEffectRecorded,
   attemptCleared,
 } = betAttemptSlice.actions;
 

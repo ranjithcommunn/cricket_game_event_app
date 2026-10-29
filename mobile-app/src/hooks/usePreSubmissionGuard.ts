@@ -1,6 +1,6 @@
 import NetInfo from '@react-native-community/netinfo';
 import { store } from '../store/store';
-import { abortedBeforeSubmission, submissionSent } from '../store/betAttemptSlice';
+import { abortedBeforeSubmission, submissionSent, clickEffectRecorded } from '../store/betAttemptSlice';
 import { readBetSlip, detectMarketType, triggerAutomation } from '../automation/automationEngine';
 import { getWebViewToken } from '../automation/webviewRefRegistry';
 import { getPlaceClickCount } from '../automation/automationEngine';
@@ -99,7 +99,8 @@ export const readFingerprint = async (
 
   logAttempt(
     `[${phase}] selection="${slip?.selection ?? ''}" side=${side ?? 'UNKNOWN'} ` +
-      `odds=${slip?.odds ?? 'null'} stake=${stake} slipStake=${slip?.stakeOnSlip ?? 'null'}` +
+      `odds=${slip?.odds ?? 'null'} stake=${stake} slipStake=${slip?.stakeOnSlip ?? 'null'} ` +
+      `priceLive=${slip?.priceLive === null ? 'unknown' : slip?.priceLive} marketNow=${slip?.marketPrices || '-'}` +
       (slipRes.success ? '' : ` slipError="${slipRes.message}"`),
   );
 
@@ -110,6 +111,7 @@ export const readFingerprint = async (
     stake,
     marketType: accepted,
     side,
+    priceLive: slip.priceLive,
   };
 };
 
@@ -206,6 +208,13 @@ export const scheduleSubmission = (args: {
     try {
       const result = await triggerAutomation(args.profile, args.direction, args.stake);
       logAttempt(`PLACE_CLICK_SENT clicksDispatched=${getPlaceClickCount()} (${result.success ? 'ok' : result.message})`);
+      // The page's reaction, recorded separately from the fact of dispatch.
+      store.dispatch(
+        clickEffectRecorded({
+          id: args.attemptId,
+          effect: result.success ? 'accepted' : 'no-visible-effect',
+        }),
+      );
     } catch (e) {
       logAttempt(`click threw: ${String(e)}`);
     }

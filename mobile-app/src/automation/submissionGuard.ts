@@ -31,6 +31,7 @@ export type AbortReason =
   | 'side-changed'
   | 'side-unknown'
   | 'slip-unreadable'
+  | 'price-no-longer-offered'
   | 'diagnostic-mode'
   | 'window-expired';
 
@@ -42,6 +43,8 @@ export interface SubmissionFingerprint {
   marketType: string | null;
   /** BACK or LAY. Null when the slip did not state it unambiguously. */
   side: string | null;
+  /** False when the market no longer lists the slip's price. Null = unknown. */
+  priceLive?: boolean | null;
 }
 
 export interface FinalCheckInput {
@@ -158,7 +161,16 @@ export const decideSubmission = (input: FinalCheckInput): GuardOutcome => {
     return { decision: 'abort', reason: 'side-changed' };
   }
 
-  // 6. Market type must be known and unchanged. The app cannot currently tell
+  // 6. The market must still be offering the slip's price.
+  //
+  // Only an explicit false aborts. A market row we could not read is unknown,
+  // and treating unknown as stale would refuse every bet on any layout the
+  // reader does not recognise.
+  if (input.current.priceLive === false) {
+    return { decision: 'abort', reason: 'price-no-longer-offered' };
+  }
+
+  // 7. Market type must be known and unchanged. The app cannot currently tell
   //    Match Odds from Bookmaker/Fancy on every site, and this guard is only
   //    safe for the market it was specified against.
   if (!input.armed.marketType || !input.current.marketType) {
@@ -192,6 +204,7 @@ export const describeAbort = (reason: AbortReason): string =>
     'market-type-unknown': 'Market type could not be confirmed — nothing was submitted.',
     'side-changed': 'Back/Lay side changed during the wait — nothing was submitted.',
     'side-unknown': 'Back/Lay side could not be confirmed — nothing was submitted.',
+    'price-no-longer-offered': 'The market moved — that price is no longer offered, so the bet was not sent.',
     'diagnostic-mode': 'Diagnostic mode: all checks passed, but no bet is ever submitted.',
     'slip-unreadable': 'The bet slip could not be re-read — nothing was submitted.',
     'window-expired': 'The waiting window lapsed — nothing was submitted.',

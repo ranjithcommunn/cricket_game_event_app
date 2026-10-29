@@ -1169,6 +1169,45 @@ export const buildReadBetSlipScript = (requestId: string): string => `
     var capture = null;
     try { capture = window.__cricketSideCapture || null; } catch (e) { capture = null; }
 
+    // Is the price on the slip still one the market is offering?
+    //
+    // The slip keeps whatever price it was opened at and does not refresh, so
+    // comparing the slip with itself can never detect the market moving. An
+    // exchange will not honour a dead price: the click is simply ignored,
+    // which is indistinguishable from a click that never landed.
+    var priceLive = null;
+    var marketPrices = '';
+    try {
+      var sm2 = text.match(/^(.{2,60}?)\\s*@\\s*(\\d{1,3}(?:\\.\\d{1,2})?)/);
+      if (!sm2) {
+        var ln = (best.innerText || '').split(/\\n+/);
+        for (var z = 0; z < ln.length; z++) {
+          var zm = clean(ln[z]).match(/^(.{2,60}?)\\s*@\\s*(\\d{1,3}(?:\\.\\d{1,2})?)/);
+          if (zm) { sm2 = zm; break; }
+        }
+      }
+      if (sm2) {
+        var runner2 = clean(sm2[1]).toLowerCase();
+        var want = parseFloat(sm2[2]);
+        var rws = document.querySelectorAll('tr, li, div');
+        var seen = [];
+        for (var q = 0; q < rws.length && seen.length < 4; q++) {
+          var qt = clean(rws[q].innerText || '');
+          if (qt.length < 6 || qt.length > 160) continue;
+          if (qt.toLowerCase().indexOf(runner2) !== 0) continue;
+          if (/place\\s*bet|odd value/i.test(qt)) continue;
+          var ns = qt.match(/\\b\\d{1,3}\\.\\d{1,2}\\b/g);
+          if (ns && ns.length) seen.push(ns.slice(0, 2).join('/'));
+        }
+        if (seen.length) {
+          marketPrices = seen.join(',');
+          priceLive = marketPrices.split(/[,/]/).some
+            ? marketPrices.split(/[,/]/).indexOf(String(want)) !== -1
+            : false;
+        }
+      }
+    } catch (e) { priceLive = null; }
+
     post({
       success: true,
       message: 'slip read',
@@ -1177,6 +1216,8 @@ export const buildReadBetSlipScript = (requestId: string): string => `
         odds: oddsM ? parseFloat(oddsM[1]) : null,
         side: side,
         sideCapture: capture,
+        priceLive: priceLive,
+        marketPrices: marketPrices,
         stakeOnSlip: (function () {
           var sm = text.match(/total\\s*amount[^0-9]{0,20}(\\d{1,7}(?:\\.\\d{1,2})?)/i);
           return sm ? parseFloat(sm[1]) : null;

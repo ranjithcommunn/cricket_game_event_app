@@ -86,7 +86,9 @@ const BetAttemptBanner: React.FC = () => {
             : interrupted
               ? 'Bet submission interrupted'
               : attempt.status === 'PENDING' || attempt.status === 'SUBMITTED_OUTCOME_UNKNOWN'
-                ? 'Submitted \u2014 outcome unknown'
+                ? attempt.clickEffect === 'no-visible-effect'
+                  ? 'Click sent \u2014 page did not react'
+                  : 'Submitted \u2014 outcome unknown'
                 : attempt.status === 'CONFIRMED_PLACED'
                   ? 'Bet confirmed on site'
                   : 'Bet status unknown'}
@@ -168,6 +170,12 @@ const BetAttemptBanner: React.FC = () => {
         </Text>
       )}
       {!rec && waiting && <Text style={styles.sub}>Go offline now to stop it being sent</Text>}
+      {!rec && attempt.clickEffect === 'no-visible-effect' && (
+        <Text style={styles.summary}>
+          The page showed no reaction to the click. The bet was most likely not accepted — but that
+          is not certain, so check the site before retrying.
+        </Text>
+      )}
       {!rec && interrupted && <Text style={styles.sub}>Status will be checked when online</Text>}
 
       {showLog && recent.length > 0 && (
