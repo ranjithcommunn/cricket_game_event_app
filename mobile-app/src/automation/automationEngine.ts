@@ -103,7 +103,9 @@ export const triggerAutomation = (profile: SelectorProfile, direction: Direction
     profile.amountSelectors,
     stake
   );
-  return runScript(script, requestId).then((result) => {
+  // Longer than the default: the script now waits ~900ms after clicking to
+  // observe whether the page reacted before reporting.
+  return runScript(script, requestId, 8000).then((result) => {
     console.log('[AUTO] triggerAutomation result:', result.success, result.message);
     return result;
   });

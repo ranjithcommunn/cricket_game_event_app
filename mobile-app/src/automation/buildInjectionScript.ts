@@ -647,6 +647,17 @@ export const buildClickButtonScript = (
       var needsNumpadDelay = stakeEl &&
         stakeEl.tagName !== 'INPUT' && stakeEl.tagName !== 'TEXTAREA' &&
         typeof window.__cricketTryNumpadFill === 'function';
+      // Snapshot the slip so the click can be judged by what it changed
+      // rather than by the fact that it was called. Reporting success the
+      // instant .click() returns says only that the call was made: the site
+      // may ignore it for a stake outside its limits, an expired slip or a
+      // suspended market, and all three look identical from here.
+      var slipBefore = (function () {
+        var p = buttonEl.closest ? buttonEl.closest('div, form, section') : null;
+        return p ? (p.innerText || '').replace(/\\s+/g, ' ').trim() : '';
+      })();
+      var wasDisabled = !!buttonEl.disabled || buttonEl.getAttribute('aria-disabled') === 'true';
+
       if (buttonEl.disabled) buttonEl.disabled = false;
       buttonEl.removeAttribute('disabled');
       ensureStake();
@@ -654,8 +665,36 @@ export const buildClickButtonScript = (
         if (buttonEl.disabled) buttonEl.disabled = false;
         buttonEl.removeAttribute('disabled');
         buttonEl.click();
-        report(true, 'Button clicked');
         clickConfirmIfPresent();
+
+        // Give the site time to react, then describe what actually happened.
+        setTimeout(function () {
+          var body = (document.body ? document.body.innerText : '') || '';
+          var slipAfter = (function () {
+            var p = buttonEl.closest ? buttonEl.closest('div, form, section') : null;
+            return p ? (p.innerText || '').replace(/\\s+/g, ' ').trim() : '';
+          })();
+
+          var processing = /being\\s*processed|please\\s*wait|placing|submitting/i.test(body);
+          var gone = !document.body.contains(buttonEl);
+          var changed = slipAfter !== slipBefore;
+
+          // Anything the site said back, so a refusal is visible instead of
+          // being reported as a successful click.
+          var noticeM = body.match(/[^.\\n]{0,80}(min(?:imum)?\\s*(?:stake|bet)|max(?:imum)?\\s*(?:stake|bet)|insufficient|suspended|not\\s*allowed|invalid|expired|rejected|declined|limit)[^.\\n]{0,80}/i);
+          var notice = noticeM ? noticeM[0].replace(/\\s+/g, ' ').trim() : '';
+
+          var took = processing || gone;
+          report(
+            took,
+            (took ? 'Place Bet accepted by page' : 'Place Bet click had NO visible effect')
+              + ' | wasDisabled=' + wasDisabled
+              + ' | slipChanged=' + changed
+              + ' | processing=' + processing
+              + ' | slipGone=' + gone
+              + (notice ? ' | page says: "' + notice + '"' : '')
+          );
+        }, 900);
       }, needsNumpadDelay ? 400 : 0);
     })
     .catch(function (err) {
