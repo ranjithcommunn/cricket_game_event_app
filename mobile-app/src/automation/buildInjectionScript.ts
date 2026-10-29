@@ -551,6 +551,12 @@ export const buildClickButtonScript = (
   var targetStake = ${JSON.stringify(targetStake)};
   ${POLL_HELPERS}
 
+  // Local to THIS script. The post-click verification called clean() from the
+  // slip script, where it is defined. That threw a ReferenceError after the
+  // click had already been dispatched, so report() never ran and every click
+  // came back to the app as "Automation timed out waiting for page response".
+  function clean(s) { return (s || '').replace(/\s+/g, ' ').trim(); }
+
   // Fill the stake one final time immediately before clicking — some sites
   // reset or accumulate the input between watcher ticks, so the value at
   // click time can differ from what the watcher last set. This guarantees
