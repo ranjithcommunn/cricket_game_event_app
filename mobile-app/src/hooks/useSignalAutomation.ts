@@ -4,7 +4,13 @@ import { useSettingsQuery } from '../api/settingsApi';
 import { SELECTOR_PROFILE_REGISTRY } from '../config/selectorProfiles';
 import { fillAmount } from '../automation/automationEngine';
 import { getWebViewToken } from '../automation/webviewRefRegistry';
-import { scheduleSubmission, readFingerprint, currentConnectivity, SUBMISSION_WINDOW_MS } from './usePreSubmissionGuard';
+import {
+  scheduleSubmission,
+  readFingerprint,
+  currentConnectivity,
+  SUBMISSION_WINDOW_MS,
+  SUBMIT_SETTLE_MS,
+} from './usePreSubmissionGuard';
 import { setLastTriggerResult } from '../store/signalSlice';
 import { attemptStarted, abortedBeforeSubmission } from '../store/betAttemptSlice';
 import { store } from '../store/store';
@@ -78,13 +84,31 @@ export const useSignalAutomation = (): void => {
     // window; only if every check still holds when it elapses is the click
     // authorised. Going offline AFTER the click does not stop the exchange
     // accepting the bet, so the window before it is the only one we control.
-    // One attempt at a time. The second signal is rejected rather than allowed
-    // to supersede the first: superseding would silently abandon an attempt the
-    // user is already watching count down.
+    // One attempt at a time, but only while one is genuinely in flight.
+    //
+    // A waiting attempt always blocks: superseding it would silently abandon
+    // an attempt the user is watching count down.
+    //
+    // A SUBMITTED attempt blocks only briefly. Nothing clears that state
+    // except reconciliation, which needs the site's open-bets view, so
+    // blocking on it indefinitely wedged the app after a single attempt and
+    // every later signal was discarded. The state is meant to record that we
+    // cannot confirm the outcome — not to stop the user betting again.
     const live = store.getState().betAttempt.current;
-    if (live && (live.status === 'WAITING_TO_SUBMIT' || live.status === 'SUBMITTED_OUTCOME_UNKNOWN')) {
-      logAttempt(`signal ignored — attempt ${live.id} is still ${live.status}`);
+    if (live && live.status === 'WAITING_TO_SUBMIT') {
+      logAttempt(`signal ignored — attempt ${live.id} is still counting down`);
       return;
+    }
+    if (live && live.status === 'SUBMITTED_OUTCOME_UNKNOWN') {
+      const sinceSubmit = Date.now() - live.createdAt;
+      if (sinceSubmit < SUBMIT_SETTLE_MS) {
+        logAttempt(
+          `signal ignored — attempt ${live.id} submitted ${Math.round(sinceSubmit / 100) / 10}s ago, ` +
+            `settling (${SUBMIT_SETTLE_MS}ms)`,
+        );
+        return;
+      }
+      logAttempt(`previous attempt ${live.id} left unconfirmed — starting a new one`);
     }
 
     const attemptId = `att_${Date.now()}`;

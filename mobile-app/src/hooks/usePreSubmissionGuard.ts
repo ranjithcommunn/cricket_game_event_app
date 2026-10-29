@@ -19,6 +19,16 @@ export const SUBMISSION_WINDOW_MS = 5000;
 const GRACE_MS = 1500;
 
 /**
+ * How long a submitted attempt keeps blocking new signals.
+ *
+ * Long enough to cover the site's own processing animation, so a second
+ * signal arriving while a bet is being accepted cannot double-bet. Bounded,
+ * because the state it guards is never cleared on its own: blocking on it
+ * indefinitely stopped the app responding to any further signal.
+ */
+export const SUBMIT_SETTLE_MS = 10_000;
+
+/**
  * Read connectivity at the moment of asking.
  *
  * NetInfo's isInternetReachable is nullable while its probe is in flight, and
