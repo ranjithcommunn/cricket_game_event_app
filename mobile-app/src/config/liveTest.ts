@@ -10,6 +10,16 @@
 /** Only this host may ever submit while live testing. */
 export const LIVE_TEST_HOSTS = ['mahakal365.com', 'www.mahakal365.com'] as const;
 
+/**
+ * Whether the single-site / single-market allowlist is enforced.
+ *
+ * OFF for normal operation: the allowlist existed for a controlled test on one
+ * site, and leaving it on would silently refuse to bet on every other site the
+ * app supports — which would look exactly like the feature being broken.
+ * Turn it on to repeat that controlled test.
+ */
+export const ENFORCE_LIVE_TEST_ALLOWLIST = false;
+
 /** Only this market. Bookmaker and Fancy are out of scope for the test. */
 export const LIVE_TEST_MARKETS = ['MATCH_ODDS'] as const;
 
@@ -21,14 +31,12 @@ export type LiveTestBlocker =
   | 'attempt-already-live';
 
 /**
- * Two-step arming.
+ * Live submission is enabled by default, at the user's instruction.
  *
- * `confirmed` is a separate, explicit acknowledgement from merely turning
- * diagnostic mode off, so live betting cannot begin from one stray tap. Both
- * must be true, and the second is deliberately not persisted — it lapses with
- * the session rather than quietly outliving the test it was granted for.
+ * The toggle is kept so a session can be made safe again from the UI, but it
+ * no longer gates normal operation.
  */
-let userConfirmedLive = false;
+let userConfirmedLive = true;
 
 export const isLiveConfirmed = (): boolean => userConfirmedLive;
 
@@ -70,8 +78,10 @@ export const liveBlockers = (input: LiveEligibilityInput): LiveTestBlocker[] => 
   const out: LiveTestBlocker[] = [];
   if (input.diagnosticMode) out.push('diagnostic-mode-on');
   if (!input.confirmed) out.push('not-confirmed');
-  if (!hostAllowed(input.url)) out.push('host-not-allowed');
-  if (!marketAllowed(input.marketType)) out.push('market-not-allowed');
+  if (ENFORCE_LIVE_TEST_ALLOWLIST) {
+    if (!hostAllowed(input.url)) out.push('host-not-allowed');
+    if (!marketAllowed(input.marketType)) out.push('market-not-allowed');
+  }
   if (input.hasLiveAttempt) out.push('attempt-already-live');
   return out;
 };

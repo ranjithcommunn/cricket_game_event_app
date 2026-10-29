@@ -5,11 +5,12 @@
  * but never authorises a click, so the detection and abort paths can be
  * exercised against a live site without placing a wager.
  *
- * Defaults to ON. The safe default matters more than the convenient one here:
- * a build that silently starts betting because a flag was missed is a much
- * worse failure than one that declines to bet until told to.
+ * Defaults to OFF at the user's instruction: the app is expected to place
+ * real bets again. Every check still runs and every decision is still logged —
+ * only the refusal to click is lifted. The toggle remains so a run can be
+ * made safe again without a code change.
  */
-let diagnosticMode = true;
+let diagnosticMode = false;
 
 export const isDiagnosticMode = (): boolean => diagnosticMode;
 

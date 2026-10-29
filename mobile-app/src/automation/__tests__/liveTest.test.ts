@@ -1,4 +1,10 @@
-import { liveBlockers, hostAllowed, marketAllowed, type LiveEligibilityInput } from '../../config/liveTest';
+import {
+  liveBlockers,
+  hostAllowed,
+  marketAllowed,
+  ENFORCE_LIVE_TEST_ALLOWLIST,
+  type LiveEligibilityInput,
+} from '../../config/liveTest';
 
 const ok = (over: Partial<LiveEligibilityInput> = {}): LiveEligibilityInput => ({
   diagnosticMode: false,
@@ -22,9 +28,12 @@ describe('live-test eligibility', () => {
     expect(liveBlockers(ok({ confirmed: false }))).toContain('not-confirmed');
   });
 
-  it('blocks any host outside the allowlist', () => {
-    expect(liveBlockers(ok({ url: 'https://lotusbook9.art/x' }))).toContain('host-not-allowed');
-    expect(liveBlockers(ok({ url: null }))).toContain('host-not-allowed');
+  // The allowlist is off for normal operation, so these assert whichever
+  // behaviour is configured rather than a fixed expectation — otherwise the
+  // test would pass while the app refused to bet on every other site.
+  it('applies the host allowlist only when it is enforced', () => {
+    const blocked = liveBlockers(ok({ url: 'https://lotusbook9.art/x' }));
+    expect(blocked.includes('host-not-allowed')).toBe(ENFORCE_LIVE_TEST_ALLOWLIST);
   });
 
   it('is not fooled by a lookalike host', () => {
@@ -33,11 +42,11 @@ describe('live-test eligibility', () => {
     expect(hostAllowed('https://www.mahakal365.com/x')).toBe(true);
   });
 
-  it('blocks markets other than Match Odds', () => {
-    expect(liveBlockers(ok({ marketType: 'BOOKMAKER' }))).toContain('market-not-allowed');
-    expect(liveBlockers(ok({ marketType: 'FANCY' }))).toContain('market-not-allowed');
-    expect(liveBlockers(ok({ marketType: null }))).toContain('market-not-allowed');
+  it('applies the market allowlist only when it is enforced', () => {
+    expect(liveBlockers(ok({ marketType: 'BOOKMAKER' })).includes('market-not-allowed'))
+      .toBe(ENFORCE_LIVE_TEST_ALLOWLIST);
     expect(marketAllowed('MATCH_ODDS')).toBe(true);
+    expect(marketAllowed('BOOKMAKER')).toBe(false);
   });
 
   it('allows only one attempt at a time', () => {
@@ -48,6 +57,16 @@ describe('live-test eligibility', () => {
     const all = liveBlockers({
       diagnosticMode: true, confirmed: false, url: null, marketType: null, hasLiveAttempt: true,
     });
-    expect(all).toHaveLength(5);
+    expect(all).toEqual(
+      expect.arrayContaining(['diagnostic-mode-on', 'not-confirmed', 'attempt-already-live']),
+    );
+    expect(all.length).toBe(ENFORCE_LIVE_TEST_ALLOWLIST ? 5 : 3);
+  });
+
+  it('permits submission out of the box, so the app bets without extra arming', () => {
+    expect(liveBlockers({
+      diagnosticMode: false, confirmed: true, url: 'https://anything.example/x',
+      marketType: 'BOOKMAKER', hasLiveAttempt: false,
+    })).toEqual([]);
   });
 });
