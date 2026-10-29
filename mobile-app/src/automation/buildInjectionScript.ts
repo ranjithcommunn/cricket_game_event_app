@@ -681,8 +681,52 @@ export const buildClickButtonScript = (
 
           // Anything the site said back, so a refusal is visible instead of
           // being reported as a successful click.
-          var noticeM = body.match(/[^.\\n]{0,80}(min(?:imum)?\\s*(?:stake|bet)|max(?:imum)?\\s*(?:stake|bet)|insufficient|suspended|not\\s*allowed|invalid|expired|rejected|declined|limit)[^.\\n]{0,80}/i);
-          var notice = noticeM ? noticeM[0].replace(/\\s+/g, ' ').trim() : '';
+          // Only text the page EMITTED, not its own control labels. The first
+          // run reported page says："MIN STAKE", which is the caption on a
+          // button that is always present — a label is not a response, and
+          // reporting one as the site's refusal is worse than reporting
+          // nothing.
+          var labels = [];
+          var ctrls = document.querySelectorAll('button, a, [role="button"], input[type="button"], input[type="submit"]');
+          for (var li = 0; li < ctrls.length; li++) {
+            var lt = clean(ctrls[li].innerText || ctrls[li].value || '');
+            if (lt) labels.push(lt.toLowerCase());
+          }
+          var noticeM = body.match(/[^.\\n]{0,80}(insufficient|suspended|not\\s*allowed|invalid|expired|rejected|declined|odds\\s*chang|price\\s*chang|try\\s*again|bet\\s*fail)[^.\\n]{0,80}/i);
+          var notice = noticeM ? clean(noticeM[0]) : '';
+          if (notice && labels.indexOf(notice.toLowerCase()) !== -1) notice = '';
+
+          // Is the slip still offering a price the market actually has?
+          //
+          // The guard compares our own two readings of the slip, which both
+          // show whatever price it was opened at. It cannot see the market
+          // moving underneath, and a site will not honour a stale price — a
+          // click on a dead price looks exactly like a click that failed.
+          var priceNote = '';
+          try {
+            var slipM = slipAfter.match(/^(.{2,60}?)\\s*@\\s*(\\d{1,3}(?:\\.\\d{1,2})?)/);
+            if (slipM) {
+              var runner = clean(slipM[1]);
+              var slipPrice = parseFloat(slipM[2]);
+              var rows = document.querySelectorAll('tr, li, div');
+              var live = [];
+              for (var ri = 0; ri < rows.length && live.length < 4; ri++) {
+                var rt = clean(rows[ri].innerText || '');
+                if (rt.length < 6 || rt.length > 160) continue;
+                if (rt.toLowerCase().indexOf(runner.toLowerCase()) !== 0) continue;
+                if (/place\\s*bet|odd value/i.test(rt)) continue;
+                var nums = rt.match(/\\b\\d{1,3}\\.\\d{1,2}\\b/g);
+                if (nums && nums.length) live.push(nums.slice(0, 2).join('/'));
+              }
+              if (live.length) {
+                priceNote = ' | slipPrice=' + slipPrice + ' marketNow=' + live.join(',');
+                var still = live.join(',').indexOf(String(slipPrice)) !== -1;
+                priceNote += ' stillOffered=' + still;
+              } else {
+                priceNote = ' | slipPrice=' + slipPrice + ' marketNow=unreadable';
+              }
+            }
+          } catch (e) { priceNote = ' | priceCheck failed'; }
 
           var took = processing || gone;
           report(
@@ -692,6 +736,7 @@ export const buildClickButtonScript = (
               + ' | slipChanged=' + changed
               + ' | processing=' + processing
               + ' | slipGone=' + gone
+              + priceNote
               + (notice ? ' | page says: "' + notice + '"' : '')
           );
         }, 900);
