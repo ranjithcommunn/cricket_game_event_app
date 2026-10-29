@@ -940,6 +940,10 @@ export const buildReadOpenBetsScript = (requestId: string): string => `
       // or an outright status word is accepted.
       var isBetRow = /^\\s*(back|lay)\\b/i.test(t) && /\\d+\\.\\d{2}\\s*$/.test(t);
       if (!isBetRow && !/matched|unmatched/i.test(t)) continue;
+      // A live market row carries a traded volume (144K, 1049K, 6680K) beside
+      // its prices; a record of a placed bet does not. This is what separates
+      // the two on a page where both are visible at once.
+      if (/\\b\\d+(?:\\.\\d+)?[KM]\\b/.test(t)) continue;
       // keep the innermost: skip if this element contains an already-kept row
       var containsKept = false;
       for (var k = 0; k < rows.length; k++) { if (el.contains(rows[k]._el)) { containsKept = true; break; } }
@@ -998,13 +1002,19 @@ export const buildReadOpenBetsScript = (requestId: string): string => `
     // the button's own text cannot be the signal. Require the status wording
     // that only an actual list of bets renders.
     var pageText = (document.body ? document.body.innerText : '') || '';
+    //
+    // Deliberately independent of what the row filter found. Including
+    // "bets.length > 0" made this self-fulfilling: a false positive from the
+    // row filter turned viewOpen true because of itself, so the one check
+    // that should have caught a misread could never fire. The list must be
+    // evidenced by the page's own wording, not by our reading of it.
     var viewOpen = /\\b(un)?matched\\b/i.test(pageText)
-      || /bet\\s*for[\\s\\S]{0,40}odds[\\s\\S]{0,40}stake/i.test(pageText)
-      || bets.length > 0;
+      || /bet\\s*for[\\s\\S]{0,40}odds[\\s\\S]{0,40}stake/i.test(pageText);
 
     post({
       success: true,
-      message: 'read ' + bets.length + ' bet row(s)' + (viewOpen ? '' : ' (no open-bets view on screen)'),
+      message: 'read ' + bets.length + ' bet row(s)' + (viewOpen ? '' : ' (no open-bets view on screen)')
+        + (bets.length ? ' | rows: ' + bets.map(function (b) { return '"' + (b.rowText || '').slice(0, 50) + '"'; }).join(' ') : ''),
       data: { bets: bets, listFound: bets.length > 0, viewOpen: viewOpen, pageUrl: location.href }
     });
   } catch (e) {
