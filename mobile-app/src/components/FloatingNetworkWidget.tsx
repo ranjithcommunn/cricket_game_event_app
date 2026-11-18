@@ -1,5 +1,6 @@
-import React, { useRef, useState } from 'react';
-import { Animated, PanResponder, StyleSheet, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Animated, Dimensions, PanResponder, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from 'react-native-paper';
 import { useAppSelector } from '../store/hooks';
 import { colors, radius, spacing, shadow } from '../theme/tokens';
@@ -30,10 +31,61 @@ const QUALITY_COLOR: Record<Quality, string> = {
  * from JS without native code. Draggable; can be hidden and re-shown via
  * the small dot that remains.
  */
+/** Height of the widget's largest form, used to keep it fully on screen. */
+const CARD_H = 132;
+const CARD_W = 144;
+/** Clear of the tab bar so it never sits on top of the tab icons. */
+const TAB_BAR_CLEARANCE = 76;
+
 const FloatingNetworkWidget: React.FC = () => {
   const { isConnected, latencyMs } = useAppSelector((state) => state.signal);
   const [visible, setVisible] = useState(true);
-  const pan = useRef(new Animated.ValueXY({ x: 16, y: 100 })).current;
+  const insets = useSafeAreaInsets();
+  const { width: screenW, height: screenH } = Dimensions.get('window');
+
+  /**
+   * Starts low on the right rather than near the top-left.
+   *
+   * At its old default of y=100 it sat directly over the header area of
+   * whatever page the WebView had loaded, which reads as the two screens
+   * being merged: a betting site's own logo and balance bar are exactly
+   * there, and the widget has zIndex 999 so it covered them.
+   */
+  const startX = Math.max(8, screenW - CARD_W - 12);
+  const startY = Math.max(
+    insets.top + 8,
+    screenH - insets.bottom - TAB_BAR_CLEARANCE - CARD_H - 12,
+  );
+  const pan = useRef(new Animated.ValueXY({ x: startX, y: startY })).current;
+
+  // Track the position without reading Animated's private __getValue(), which
+  // is undocumented and has changed shape across React Native releases.
+  const posRef = useRef({ x: startX, y: startY });
+  useEffect(() => {
+    const id = pan.addListener((v) => { posRef.current = v; });
+    return () => pan.removeListener(id);
+  }, [pan]);
+
+  /**
+   * Keep it on screen and out of the header and tab bar.
+   *
+   * Without this a drag could park it under the navigation header, where it
+   * is both invisible and untouchable — the user cannot get it back, and it
+   * still covers whatever is beneath.
+   */
+  const clamp = () => {
+    const minY = insets.top + 8;
+    const maxY = Math.max(minY, screenH - insets.bottom - TAB_BAR_CLEARANCE - CARD_H);
+    const minX = 8;
+    const maxX = Math.max(minX, screenW - CARD_W - 8);
+    const { x, y } = posRef.current;
+    const cx = Math.min(Math.max(x, minX), maxX);
+    const cy = Math.min(Math.max(y, minY), maxY);
+    if (cx !== x || cy !== y) {
+      pan.flattenOffset();
+      Animated.spring(pan, { toValue: { x: cx, y: cy }, useNativeDriver: false, friction: 7 }).start();
+    }
+  };
 
   const panResponder = useRef(
     PanResponder.create({
@@ -41,6 +93,7 @@ const FloatingNetworkWidget: React.FC = () => {
       onPanResponderMove: Animated.event([null, { dx: pan.x, dy: pan.y }], { useNativeDriver: false }),
       onPanResponderRelease: () => {
         pan.extractOffset();
+        clamp();
       },
     })
   ).current;
