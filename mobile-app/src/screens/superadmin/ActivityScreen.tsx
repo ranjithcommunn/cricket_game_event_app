@@ -82,7 +82,7 @@ const ActivityScreen: React.FC = () => {
           data={filteredLogs}
           keyExtractor={(item, index) => `${item.timestamp}_${index}`}
           refreshControl={
-            <RefreshControl refreshing={isFetching && !isLoading} onRefresh={refetch} colors={[colors.accent]} />
+            <RefreshControl refreshing={isFetching && !isLoading} onRefresh={() => void refetch()} colors={[colors.accent]} />
           }
           ListHeaderComponent={
             <View style={styles.headerRow}>

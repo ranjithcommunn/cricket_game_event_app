@@ -5,7 +5,7 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { HomeStackParamList } from '../../navigation/types';
 import { useAppDispatch } from '../../store/hooks';
 import { setActiveWebView } from '../../store/activeWebViewSlice';
-import { setWebViewRef } from '../../automation/webviewRefRegistry';
+import { setWebViewRef, type WebViewHandle } from '../../automation/webviewRefRegistry';
 import { handleWebViewMessage, fillAmount } from '../../automation/automationEngine';
 import { useSettingsQuery } from '../../api/settingsApi';
 import { SELECTOR_PROFILE_REGISTRY } from '../../config/selectorProfiles';
@@ -196,7 +196,7 @@ type Props = NativeStackScreenProps<HomeStackParamList, 'WebViewScreen'>;
 const WebViewScreen: React.FC<Props> = ({ route, navigation }) => {
   const { type, url } = route.params;
   const dispatch = useAppDispatch();
-  const webviewRef = useRef<WebView>(null);
+  const webviewRef = useRef<WebViewHandle>(null);
   const hasLoadedRef = useRef(false);
   const { data: settings } = useSettingsQuery();
   const debugForwardScript = useMemo(() => buildDebugForwardScript(url), [url]);
