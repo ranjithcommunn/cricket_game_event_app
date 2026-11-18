@@ -27,7 +27,10 @@ const LoginScreen: React.FC = () => {
   return (
     <LinearGradient colors={gradients.background} style={styles.container}>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+        <ScrollView
+          // iOS native-stack and tab headers are translucent; without this the
+          // first row renders underneath them and cannot be scrolled clear.
+          contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
           <View style={styles.logoCircle}>
             <Text style={styles.logoEmoji}>🌐</Text>
           </View>

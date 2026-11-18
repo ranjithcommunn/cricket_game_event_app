@@ -44,6 +44,9 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
 
       <Text style={styles.heading}>Select a Type</Text>
       <FlatList
+          // iOS native-stack and tab headers are translucent; without this the
+          // first row renders underneath them and cannot be scrolled clear.
+          contentInsetAdjustmentBehavior="automatic"
         data={TYPE_TILES.filter((t) => t.visible)}
         keyExtractor={(item) => item.key}
         numColumns={3}

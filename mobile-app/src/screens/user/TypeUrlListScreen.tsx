@@ -25,14 +25,27 @@ const TypeUrlListScreen: React.FC<Props> = ({ route, navigation }) => {
 
   return (
     <LinearGradient colors={gradients.background} style={styles.container}>
-      <Text style={styles.heading}>{label} — Saved URLs</Text>
-
       {filtered.length === 0 ? (
-        <Text style={styles.empty}>No URLs saved under this Type yet. Add one from the Add URL tab.</Text>
+        <>
+          <Text style={styles.heading}>{label} — Saved URLs</Text>
+          <Text style={styles.empty}>No URLs saved under this Type yet. Add one from the Add URL tab.</Text>
+        </>
       ) : (
         <FlatList
           data={filtered}
           keyExtractor={(item) => item._id}
+          /*
+           * The heading belongs to the list rather than sitting beside it.
+           *
+           * iOS native-stack headers are translucent and scroll content passes
+           * underneath, so a sibling heading was hidden behind the header
+           * permanently and the first row was clipped by it. As the list's own
+           * header it receives the same content inset as every row.
+           */
+          ListHeaderComponent={<Text style={styles.heading}>{label} — Saved URLs</Text>}
+          // Let iOS inset the content below the translucent header instead of
+          // guessing a height that would be wrong on other devices.
+          contentInsetAdjustmentBehavior="automatic"
           contentContainerStyle={styles.listContent}
           renderItem={({ item }) => (
             <TouchableOpacity
@@ -50,11 +63,11 @@ const TypeUrlListScreen: React.FC<Props> = ({ route, navigation }) => {
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, padding: spacing.lg },
+  container: { flex: 1, paddingHorizontal: spacing.lg },
   center: { flex: 1, justifyContent: 'center' },
   heading: { ...typography.title, fontSize: 17, marginBottom: spacing.lg },
   empty: { color: colors.textMuted, textAlign: 'center', marginTop: spacing.xxxl },
-  listContent: { paddingBottom: spacing.xxl },
+  listContent: { paddingBottom: spacing.xxl, paddingTop: spacing.lg },
   urlCard: {
     backgroundColor: colors.surface,
     borderRadius: radius.md,

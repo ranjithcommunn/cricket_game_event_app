@@ -69,7 +69,10 @@ const SettingsScreen: React.FC = () => {
 
   return (
     <LinearGradient colors={gradients.background} style={styles.container}>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView
+          // iOS native-stack and tab headers are translucent; without this the
+          // first row renders underneath them and cannot be scrolled clear.
+          contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
         <View style={styles.card}>
           <Text style={styles.label}>Default Stake</Text>
           <TextInput

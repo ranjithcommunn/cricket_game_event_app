@@ -79,6 +79,9 @@ const ActivityScreen: React.FC = () => {
         </View>
       ) : (
         <FlatList
+          // iOS native-stack and tab headers are translucent; without this the
+          // first row renders underneath them and cannot be scrolled clear.
+          contentInsetAdjustmentBehavior="automatic"
           data={filteredLogs}
           keyExtractor={(item, index) => `${item.timestamp}_${index}`}
           refreshControl={

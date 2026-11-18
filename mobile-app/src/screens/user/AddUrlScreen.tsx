@@ -161,6 +161,9 @@ const AddUrlScreen: React.FC = () => {
 
       <Text style={styles.sectionHeading}>Saved URLs</Text>
       <FlatList
+          // iOS native-stack and tab headers are translucent; without this the
+          // first row renders underneath them and cannot be scrolled clear.
+          contentInsetAdjustmentBehavior="automatic"
         data={urls ?? []}
         keyExtractor={(item) => item._id}
         contentContainerStyle={styles.listContent}

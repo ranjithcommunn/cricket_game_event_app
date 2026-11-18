@@ -81,6 +81,9 @@ const ManagerDashboardScreen: React.FC = () => {
         </View>
       ) : (
         <FlatList
+          // iOS native-stack and tab headers are translucent; without this the
+          // first row renders underneath them and cannot be scrolled clear.
+          contentInsetAdjustmentBehavior="automatic"
           data={data?.users ?? []}
           keyExtractor={(u) => u.id}
           refreshControl={<RefreshControl refreshing={isFetching} onRefresh={() => void refetch()} tintColor={colors.accent} />}
