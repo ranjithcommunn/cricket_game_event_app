@@ -293,6 +293,15 @@ const WebViewScreen: React.FC<Props> = ({ route, navigation }) => {
       // The default embedded-WebView user agent also gets blocked outright
       // by some sites' anti-bot checks (blank page, no console error
       // either way), so present as a real mobile Chrome browser instead.
+      /*
+       * On iOS a WKWebView is a scroll view, and the native-stack header is
+       * translucent, so page content scrolls underneath it: a site's own
+       * header, balance and nav bar end up hidden behind ours. Letting iOS
+       * compute the inset from the bars actually present fixes it without
+       * hard-coding a header height, which would be wrong on another device
+       * or when the header is hidden.
+       */
+      contentInsetAdjustmentBehavior="automatic"
       domStorageEnabled
       javaScriptEnabled
       thirdPartyCookiesEnabled
