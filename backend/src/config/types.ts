@@ -17,6 +17,9 @@ export const TYPE_KEYS = [
   'bsf111',
   'tigerbet24',
   'jeetoyaaro',
+  'lemonbets',
+  'hublibook',
+  'parker789',
 ] as const;
 
 export type TypeKey = (typeof TYPE_KEYS)[number];

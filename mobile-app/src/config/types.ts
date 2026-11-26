@@ -14,6 +14,9 @@ export const TYPE_KEYS = [
   'bsf111',
   'tigerbet24',
   'jeetoyaaro',
+  'lemonbets',
+  'hublibook',
+  'parker789',
 ] as const;
 
 export type TypeKey = (typeof TYPE_KEYS)[number];
@@ -34,7 +37,7 @@ export const TYPE_TILES: TypeTile[] = [
   { key: 'newWorld',      label: 'New World',  color: '#f3a712', visible: false },
   { key: 'noh555',        label: 'NOH 555',    color: '#5e60ce', visible: false },
   { key: 'radheExchange', label: 'Radhe Exch', color: '#f08a4b', visible: false },
-  { key: 'tenExchange',   label: 'Ten Exch',   color: '#a8e063', visible: false },
+  { key: 'tenExchange',   label: 'Ten Exch',   color: '#a8e063', visible: true  },
   { key: 'lotus',         label: 'Lotus',      color: '#f25c54', visible: false },
   { key: 'lotusDollar',   label: 'Lotus $',    color: '#48cae4', visible: false },
   { key: 'iceExchange',   label: 'Ice Exch',   color: '#f9c74f', visible: false },
@@ -43,4 +46,7 @@ export const TYPE_TILES: TypeTile[] = [
   { key: 'bsf111',        label: 'BSF111',     color: '#e76f51', visible: true  },
   { key: 'tigerbet24',   label: 'TigerBet24', color: '#ff6b35', visible: true  },
   { key: 'jeetoyaaro',  label: 'JeetoYaaro', color: '#7b2d8b', visible: true  },
+  { key: 'lemonbets',    label: 'LemonBets',  color: '#c79a00', visible: true  },
+  { key: 'hublibook',    label: 'HubliBook',  color: '#2a6fdb', visible: true  },
+  { key: 'parker789',    label: 'Parker789',  color: '#3f37c9', visible: true  },
 ];
