@@ -594,6 +594,31 @@ export const SELECTOR_PROFILE_REGISTRY: Record<string, SelectorProfile> = {
     downButtonSelectors: ['.place-bet button.btn-success'],
   },
 
+  /*
+   * parker789.com — Tailwind app with no ids and no semantic classes, so
+   * nothing in the generic profile matches it at all: it would fail to find
+   * either element rather than pick a wrong one.
+   *
+   * Both inputs carry the same `exch-num` class and the odds field comes
+   * first in the DOM, so a class match would land on the price. They are
+   * told apart by aria-label, with "the exch-num that is not readonly" as a
+   * structural fallback should those labels ever be localised: the odds
+   * field is readonly and the stake field is not.
+   *
+   * Cancel and Clear share `button-second`; only Place Bet is
+   * `button-brand`, which was checked not to reach either of them. It is
+   * disabled until a stake is entered, and the click script clears that
+   * before clicking, which is correct since the amount is filled first.
+   */
+  parker789: {
+    amountSelectors: [
+      'input[aria-label="Stake"]',
+      '.input input.exch-num:not([readonly])',
+    ],
+    upButtonSelectors: ['button.button-brand', 'text:Place Bet'],
+    downButtonSelectors: ['button.button-brand', 'text:Place Bet'],
+  },
+
   gameballAntiBot: {
     nativeTap: true,
     amountSelectors: [
