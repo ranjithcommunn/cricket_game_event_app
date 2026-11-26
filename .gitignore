@@ -5,4 +5,13 @@ temp_interactive_push.bat
 config.bat
 node_modules
 
+# Secrets. The negation below is useless without these: a previous merge kept
+# "!.env.example" while dropping the rules it was excepting from, so every
+# .env and every .env.bak was tracked again.
+.env
+.env.*
+
+# The infection arrived as a committed .vscode/tasks.json with
+# runOn: folderOpen. Nothing in here needs sharing.
+.vscode/
 !.env.example
