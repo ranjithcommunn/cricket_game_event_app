@@ -5,7 +5,4 @@ temp_interactive_push.bat
 config.bat
 node_modules
 
-.env
-.env.*
 !.env.example
-.vscode/
