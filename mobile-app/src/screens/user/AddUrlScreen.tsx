@@ -1,18 +1,30 @@
 import React, { useState } from 'react';
-import { View, StyleSheet, FlatList, TouchableOpacity } from 'react-native';
+import { View, StyleSheet, FlatList, TouchableOpacity, useWindowDimensions } from 'react-native';
 import { Text, TextInput, Button, Menu, IconButton, ActivityIndicator, Snackbar } from 'react-native-paper';
 import { LinearGradient } from 'expo-linear-gradient';
 import { TYPE_TILES, TypeKey } from '../../config/types';
 import { useCreateUrlMutation, useDeleteUrlMutation, useUpdateUrlMutation, useUrlsQuery } from '../../api/urlsApi';
 import { colors, gradients, radius, spacing, typography, shadow } from '../../theme/tokens';
 
+// Home and Settings both render only `visible` tiles. The picker used to
+// offer every key, so a URL could be saved against a type with no tile to
+// open it from - and the extra rows ran the menu off the bottom of the
+// screen. Label lookups below still search all tiles, so a URL already
+// saved against a hidden type keeps showing its real name.
+const VISIBLE_TILES = TYPE_TILES.filter((tile) => tile.visible);
+
 const AddUrlScreen: React.FC = () => {
+  // Cap the type menu at half the viewport so it never runs off a short
+  // screen; Paper scrolls the overflow.
+  const { height: windowHeight } = useWindowDimensions();
+  const menuMaxHeight = Math.min(windowHeight * 0.5, 380);
+
   const { data: urls } = useUrlsQuery();
   const createMutation = useCreateUrlMutation();
   const updateMutation = useUpdateUrlMutation();
   const deleteMutation = useDeleteUrlMutation();
 
-  const [type, setType] = useState<TypeKey>(TYPE_TILES[0].key);
+  const [type, setType] = useState<TypeKey>(VISIBLE_TILES[0].key);
   const [url, setUrl] = useState('');
   const [menuVisible, setMenuVisible] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -28,7 +40,7 @@ const AddUrlScreen: React.FC = () => {
 
   const resetForm = () => {
     setEditingId(null);
-    setType(TYPE_TILES[0].key);
+    setType(VISIBLE_TILES[0].key);
     setUrl('');
     setError(null);
   };
@@ -112,13 +124,14 @@ const AddUrlScreen: React.FC = () => {
         <Menu
           visible={menuVisible}
           onDismiss={() => setMenuVisible(false)}
+          contentStyle={[styles.menuContent, { maxHeight: menuMaxHeight }]}
           anchor={
             <Button mode="outlined" onPress={() => setMenuVisible(true)} style={styles.dropdown}>
               {selectedLabel}
             </Button>
           }
         >
-          {TYPE_TILES.map((tile) => (
+          {VISIBLE_TILES.map((tile) => (
             <Menu.Item
               key={tile.key}
               title={tile.label}
@@ -216,6 +229,7 @@ const styles = StyleSheet.create({
   label: { ...typography.caption, marginBottom: spacing.sm, marginTop: spacing.sm },
   sectionHeading: { ...typography.title, fontSize: 16, marginBottom: spacing.md, marginLeft: spacing.xs },
   dropdown: { alignSelf: 'flex-start', borderColor: colors.border },
+  menuContent: { backgroundColor: colors.surfaceRaised, borderRadius: radius.sm },
   input: { marginBottom: spacing.xs, backgroundColor: colors.surfaceRaised },
   inputOutline: { borderRadius: radius.sm, borderColor: colors.border },
   error: { color: colors.danger, marginTop: spacing.sm },
