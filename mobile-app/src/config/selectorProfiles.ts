@@ -569,6 +569,31 @@ export const SELECTOR_PROFILE_REGISTRY: Record<string, SelectorProfile> = {
   //   • nitinn247.com / allpanelexch9.co (same white-label platform)
   // Set selectorKeys.allPanel = 'gameballAntiBot' for users whose primary
   // sites use this anti-bot protection.
+  /*
+   * tenexch.com — Bootstrap bet slip inside a `.place-bet` container.
+   *
+   * The generic profile cannot be reused here. Its button list reaches
+   * `button.btn-bet` before anything else matches, and on this slip that is
+   * the "+100" quick-stake chip, not Submit: the stake would be filled, then
+   * topped up by 100, and no bet placed. The chips, Close, Clear and Submit
+   * are all `.btn` siblings in one container, so the side has to be named.
+   *
+   * Submit carries `disabled` until a stake is entered. The click script
+   * clears that before clicking, which is correct here: the attribute
+   * reflects an empty amount, and the amount is filled first.
+   */
+  tenexch: {
+    amountSelectors: [
+      'input#placebetAmountWeb1',
+      '.place-bet input.stakeinput',
+      '.place-bet input[placeholder="Amount"]',
+    ],
+    // Both directions submit through the same button; this slip has no
+    // separate back/lay controls once it is open.
+    upButtonSelectors: ['.place-bet button.btn-success'],
+    downButtonSelectors: ['.place-bet button.btn-success'],
+  },
+
   gameballAntiBot: {
     nativeTap: true,
     amountSelectors: [
