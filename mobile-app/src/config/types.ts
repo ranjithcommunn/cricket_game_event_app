@@ -16,6 +16,9 @@ export const TYPE_KEYS = [
   'jeetoyaaro',
   'sunexch',
   'playsta',
+  'lemonbets',
+  'hublibook',
+  'parker789',
 ] as const;
 
 export type TypeKey = (typeof TYPE_KEYS)[number];
@@ -30,31 +33,28 @@ export interface TypeTile {
 // Matches the Home-tab tile grid from the reference screenshots.
 // visible: false -> hidden in Home and Settings until explicitly re-enabled.
 //
-// NOTE: three tiles below are deliberately mismatched - LemonBets, HubliBook
-// and Parker789 ride on the spare 'lotus', 'iceExchange' and 'radheExchange'
-// keys. They were added in November while the production server was
-// unverified after the malware and could not be redeployed, so a brand-new
-// key would have been rejected with a 400 by both the Add URL and the Save
-// Settings endpoints. The label is client-side, so only the stored `type`
-// string is off.
+// Every tile now carries its own real key. LemonBets, HubliBook and
+// Parker789 spent Nov-Dec 2026 riding the spare 'lotus', 'iceExchange' and
+// 'radheExchange' keys, because the production server was unverified after
+// the malware and a new key would have been rejected with a 400. The server
+// was redeployed on 2026-12-17 and migrate-type-keys.ts moved the stored
+// data across.
 //
-// Sun Exch does NOT do this: the backend was redeployed on 2026-12-17 and
-// carries a real 'sunexch' key. New sites should follow that pattern.
-//
-// TODO: give LemonBets, HubliBook and Parker789 real keys too and migrate
-// the saved URLs and selectorKeys off the three spares. Needs a data
-// migration, not just a deploy, so it is deliberately not bundled here.
+// The three old keys are still in TYPE_KEYS on purpose: app builds already
+// on devices keep sending them, so removing them would 400 those clients.
+// They have no tile and nothing writes them any more. Drop them only once
+// no old build is in use.
 export const TYPE_TILES: TypeTile[] = [
   { key: 'allPanel',      label: 'All Panel',  color: '#2ec4b6', visible: true  },
   { key: 'lordsExchange', label: 'Lords Exch', color: '#e8457c', visible: true  },
   { key: 'world777',      label: 'World 777',  color: '#9b5de5', visible: false },
   { key: 'newWorld',      label: 'New World',  color: '#f3a712', visible: false },
   { key: 'noh555',        label: 'NOH 555',    color: '#5e60ce', visible: false },
-  { key: 'radheExchange', label: 'Parker789',  color: '#3f37c9', visible: true  }, // parker789.com
+  { key: 'parker789',     label: 'Parker789',  color: '#3f37c9', visible: true  }, // parker789.com
   { key: 'tenExchange',   label: 'Ten Exch',   color: '#a8e063', visible: true  }, // tenexch.com
-  { key: 'lotus',         label: 'LemonBets',  color: '#c79a00', visible: true  }, // lemonbets.co
+  { key: 'lemonbets',     label: 'LemonBets',  color: '#c79a00', visible: true  }, // lemonbets.co
   { key: 'lotusDollar',   label: 'Lotus $',    color: '#48cae4', visible: false },
-  { key: 'iceExchange',   label: 'HubliBook',  color: '#2a6fdb', visible: true  }, // hublibook.app
+  { key: 'hublibook',     label: 'HubliBook',  color: '#2a6fdb', visible: true  }, // hublibook.app
   { key: 'iceExchange2',  label: 'Ice Exch 2', color: '#f4a6c0', visible: false },
   { key: 'betexch',       label: 'BetExch',    color: '#43aa8b', visible: true  },
   { key: 'bsf111',        label: 'BSF111',     color: '#e76f51', visible: true  },
