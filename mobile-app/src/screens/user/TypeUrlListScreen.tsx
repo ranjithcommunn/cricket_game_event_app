@@ -26,10 +26,20 @@ const TypeUrlListScreen: React.FC<Props> = ({ route, navigation }) => {
   return (
     <LinearGradient colors={gradients.background} style={styles.container}>
       {filtered.length === 0 ? (
-        <>
-          <Text style={styles.heading}>{label} — Saved URLs</Text>
-          <Text style={styles.empty}>No URLs saved under this Type yet. Add one from the Add URL tab.</Text>
-        </>
+        /*
+         * Centred in the available space rather than stacked from the top.
+         *
+         * The list branch below already works around the translucent iOS
+         * header with contentInsetAdjustmentBehavior, but this branch is not
+         * a scroll view and got no inset, so the text rendered underneath the
+         * header and was half cut off. Centring sidesteps the inset entirely
+         * and reads better for an empty state. The nav header already names
+         * the Type, so the heading would only repeat it here.
+         */
+        <View style={styles.emptyWrap}>
+          <Text style={styles.empty}>No URLs saved under this Type yet.</Text>
+          <Text style={styles.emptyHint}>Add one from the Add URL tab.</Text>
+        </View>
       ) : (
         <FlatList
           data={filtered}
@@ -66,7 +76,9 @@ const styles = StyleSheet.create({
   container: { flex: 1, paddingHorizontal: spacing.lg },
   center: { flex: 1, justifyContent: 'center' },
   heading: { ...typography.title, fontSize: 17, marginBottom: spacing.lg },
-  empty: { color: colors.textMuted, textAlign: 'center', marginTop: spacing.xxxl },
+  emptyWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingBottom: spacing.xxxl },
+  empty: { ...typography.body, color: colors.textSecondary, textAlign: 'center' },
+  emptyHint: { ...typography.caption, color: colors.textMuted, textAlign: 'center', marginTop: spacing.xs },
   listContent: { paddingBottom: spacing.xxl, paddingTop: spacing.lg },
   urlCard: {
     backgroundColor: colors.surface,

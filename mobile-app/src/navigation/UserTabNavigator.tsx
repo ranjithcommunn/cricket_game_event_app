@@ -9,7 +9,8 @@ import SettingsScreen from '../screens/user/SettingsScreen';
 import AddUrlScreen from '../screens/user/AddUrlScreen';
 import { useSocket } from '../hooks/useSocket';
 import SignalAutomationProvider from '../providers/SignalAutomationProvider';
-import FloatingNetworkWidget from '../components/FloatingNetworkWidget';
+// Kept for the commented-out mount below.
+// import FloatingNetworkWidget from '../components/FloatingNetworkWidget';
 import LogoutButton from '../components/LogoutButton';
 import { colors } from '../theme/tokens';
 
@@ -74,7 +75,14 @@ const UserTabNavigator: React.FC = () => {
             }}
           />
         </Tab.Navigator>
-        <FloatingNetworkWidget />
+        {/*
+          * Live latency indicator, hidden on request - it floated over the
+          * content and was not information users act on. The component and
+          * the latency it reads are both untouched, so restoring it is
+          * uncommenting this line and its import.
+          *
+          * <FloatingNetworkWidget />
+          */}
       </View>
     </SignalAutomationProvider>
   );
