@@ -51,7 +51,13 @@ const SettingsScreen: React.FC = () => {
       defaultStake: Number(defaultStake) || 0,
       direction,
       game: 'ball',
-      selectorKeys,
+      // Trim before saving so the stored value matches a registry key
+      // exactly; an empty remainder is dropped rather than stored blank.
+      selectorKeys: Object.fromEntries(
+        Object.entries(selectorKeys)
+          .map(([k, v]) => [k, (v ?? '').trim()])
+          .filter(([, v]) => v !== '')
+      ),
     };
     updateMutation.mutate(payload, {
       onSuccess: () => setSnackbar({ visible: true, message: 'Settings saved', isError: false }),

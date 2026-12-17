@@ -42,7 +42,12 @@ export const useSignalAutomation = (): void => {
       return;
     }
 
-    const selectorKey = settings.selectorKeys?.[activeType];
+    // trim(): the Settings field is free text, and a trailing space saved
+    // against a Type produced `no profile for key "gameball "` - a lookup
+    // miss that reads like a missing profile rather than a stray character.
+    // Trimming on read also repairs values already stored that way, which a
+    // fix on the save path alone would not.
+    const selectorKey = settings.selectorKeys?.[activeType]?.trim();
     if (!selectorKey) {
       console.warn(`[SIG] no selector key for type "${activeType}" — skipping`);
       return;
