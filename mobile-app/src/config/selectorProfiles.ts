@@ -610,6 +610,31 @@ export const SELECTOR_PROFILE_REGISTRY: Record<string, SelectorProfile> = {
    * disabled until a stake is entered, and the click script clears that
    * before clicking, which is correct since the amount is filled first.
    */
+  sunexch: {
+    // sunexch.com — Angular. The slip holds two inputs: Odds is type="text"
+    // and readonly (min 1.01, max 999.99), Stake is type="number". Matching
+    // on the input type keeps them apart even if the row classes shift, and
+    // is what stops a repeat of the tenexch bug where an unscoped selector
+    // wrote the stake into both fields.
+    //
+    // "palce-tab-content" is their typo, not ours. Do not correct it.
+    //
+    // Nothing here may reference the _ngcontent-* attributes in the markup:
+    // those are Angular build hashes and change on every one of their
+    // deploys, which would silently break the profile.
+    amountSelectors: [
+      '.palce-tab-content td.bet-stakes input[type="number"]',
+      '.palce-tab-content input[type="number"]',
+      'form .coupon-table td.bet-stakes input',
+    ],
+    // One slip, one submit button: the side is already chosen by tapping
+    // Back or Lay to open it, same as tenexch. Scoped to the slip because
+    // .btn-success is a Bootstrap class and will appear elsewhere; the
+    // adjacent Cancel is .btn-danger and must never match.
+    upButtonSelectors: ['.palce-tab-content button.btn-success'],
+    downButtonSelectors: ['.palce-tab-content button.btn-success'],
+  },
+
   parker789: {
     amountSelectors: [
       'input[aria-label="Stake"]',
