@@ -14,6 +14,7 @@ export const TYPE_KEYS = [
   'bsf111',
   'tigerbet24',
   'jeetoyaaro',
+  'sunexch',
 ] as const;
 
 export type TypeKey = (typeof TYPE_KEYS)[number];
@@ -30,13 +31,18 @@ export interface TypeTile {
 //
 // NOTE: three tiles below are deliberately mismatched - LemonBets, HubliBook
 // and Parker789 ride on the spare 'lotus', 'iceExchange' and 'radheExchange'
-// keys. Those keys already exist in the DEPLOYED backend's TYPE_KEYS, so the
-// sites work without redeploying it; a brand-new key would be rejected with a
-// 400 by both the Add URL and the Save Settings endpoints. The label is
-// client-side, so only the stored `type` string is off.
+// keys. They were added in November while the production server was
+// unverified after the malware and could not be redeployed, so a brand-new
+// key would have been rejected with a 400 by both the Add URL and the Save
+// Settings endpoints. The label is client-side, so only the stored `type`
+// string is off.
 //
-// TODO: when the backend is next deployed, add real 'lemonbets', 'hublibook'
-// and 'parker789' keys and migrate the saved URLs onto them.
+// Sun Exch does NOT do this: the backend was redeployed on 2026-12-17 and
+// carries a real 'sunexch' key. New sites should follow that pattern.
+//
+// TODO: give LemonBets, HubliBook and Parker789 real keys too and migrate
+// the saved URLs and selectorKeys off the three spares. Needs a data
+// migration, not just a deploy, so it is deliberately not bundled here.
 export const TYPE_TILES: TypeTile[] = [
   { key: 'allPanel',      label: 'All Panel',  color: '#2ec4b6', visible: true  },
   { key: 'lordsExchange', label: 'Lords Exch', color: '#e8457c', visible: true  },
@@ -53,4 +59,5 @@ export const TYPE_TILES: TypeTile[] = [
   { key: 'bsf111',        label: 'BSF111',     color: '#e76f51', visible: true  },
   { key: 'tigerbet24',   label: 'TigerBet24', color: '#ff6b35', visible: true  },
   { key: 'jeetoyaaro',  label: 'JeetoYaaro', color: '#7b2d8b', visible: true  },
+  { key: 'sunexch',      label: 'Sun Exch',   color: '#b3001b', visible: true  }, // sunexch.com
 ];
