@@ -78,7 +78,17 @@ const SettingsScreen: React.FC = () => {
       <ScrollView
           // iOS native-stack and tab headers are translucent; without this the
           // first row renders underneath them and cannot be scrolled clear.
-          contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
+          contentInsetAdjustmentBehavior="automatic"
+          // The selector-key rows run past the fold, so on iOS the keyboard
+          // covered whichever one was being typed into - you could not see
+          // the field you were editing. This insets the scroll view by the
+          // keyboard's height so the focused row stays visible. Android is
+          // handled by softwareKeyboardLayoutMode: "resize" in app.json.
+          automaticallyAdjustKeyboardInsets
+          // Move between fields in one tap rather than dismiss-then-tap.
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          contentContainerStyle={styles.content}>
         <View style={styles.card}>
           <Text style={styles.label}>Default Stake</Text>
           <TextInput
@@ -139,6 +149,11 @@ const SettingsScreen: React.FC = () => {
             <TextInput
               mode="outlined"
               dense
+              autoCorrect={false}
+              autoCapitalize="none"
+              spellCheck={false}
+              autoComplete="off"
+              returnKeyType="done"
               placeholder="e.g. gameball"
               value={selectorKeys?.[GROUPED_TYPE_KEYS[0]] ?? ''}
               onChangeText={handleGroupedSelectorChange}
@@ -152,6 +167,11 @@ const SettingsScreen: React.FC = () => {
               <TextInput
                 mode="outlined"
                 dense
+                autoCorrect={false}
+                autoCapitalize="none"
+                spellCheck={false}
+                autoComplete="off"
+                returnKeyType="done"
                 placeholder="e.g. gameball"
                 value={selectorKeys?.[tile.key] ?? ''}
                 onChangeText={(value) => setSelectorKeys((prev) => ({ ...prev, [tile.key]: value }))}
