@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { useSettingsQuery } from '../api/settingsApi';
 import { SELECTOR_PROFILE_REGISTRY } from '../config/selectorProfiles';
+import { DEFAULT_SELECTOR_KEYS } from '../config/types';
 import { triggerAutomation, fillAmount } from '../automation/automationEngine';
 import { setLastTriggerResult } from '../store/signalSlice';
 import { api } from '../config/api';
@@ -47,7 +48,12 @@ export const useSignalAutomation = (): void => {
     // miss that reads like a missing profile rather than a stray character.
     // Trimming on read also repairs values already stored that way, which a
     // fix on the save path alone would not.
-    const selectorKey = settings.selectorKeys?.[activeType]?.trim();
+    // Fall back to the Type's known key when the user has not set one.
+    // Users were leaving these blank and losing every bet to a silent skip,
+    // having no way to know what string belonged there - it is a developer
+    // constant that leaked into the UI. An explicit setting still wins.
+    const selectorKey =
+      settings.selectorKeys?.[activeType]?.trim() || DEFAULT_SELECTOR_KEYS[activeType];
     if (!selectorKey) {
       console.warn(`[SIG] no selector key for type "${activeType}" — skipping`);
       return;

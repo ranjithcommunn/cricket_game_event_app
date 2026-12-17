@@ -3,7 +3,7 @@ import { View, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import { Text, TextInput, ActivityIndicator, Snackbar } from 'react-native-paper';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSettingsQuery, useUpdateSettingsMutation } from '../../api/settingsApi';
-import { TYPE_TILES, TypeKey } from '../../config/types';
+import { TYPE_TILES, TypeKey, DEFAULT_SELECTOR_KEYS } from '../../config/types';
 
 // allPanel / newWorld / world777 share one selector key — only allPanel is
 // shown in the UI; changes propagate to all three under the hood.
@@ -32,7 +32,14 @@ const SettingsScreen: React.FC = () => {
     if (settings) {
       setDefaultStake(String(settings.defaultStake));
       setDirection(settings.direction);
-      setSelectorKeys(settings.selectorKeys ?? {});
+      // Show the defaults rather than blank boxes, so the user can see what
+      // is in use and change it. Their own value takes precedence - but only
+      // a real one: a stored "" would otherwise spread over the default and
+      // put the empty box back, which is the thing being fixed.
+      const stored = Object.fromEntries(
+        Object.entries(settings.selectorKeys ?? {}).filter(([, v]) => (v ?? '').trim() !== '')
+      );
+      setSelectorKeys({ ...DEFAULT_SELECTOR_KEYS, ...stored });
     }
   }, [settings]);
 

@@ -44,6 +44,37 @@ export interface TypeTile {
 // on devices keep sending them, so removing them would 400 those clients.
 // They have no tile and nothing writes them any more. Drop them only once
 // no old build is in use.
+// Selector key each Type uses, so a user never has to know or type one. The
+// Settings field still wins where it is set; this only fills the gap, which
+// is what users were actually hitting - a Type left blank silently skips
+// every bet with `no selector key for type "..." - skipping`.
+//
+// Only mappings that have been confirmed in practice appear here. A wrong
+// default is worse than none: no key is a safe skip, whereas a wrong key
+// drives real selectors at a page they do not fit.
+//
+//   built and tested here  sunexch, playsta, parker789
+//   verified on device 2026-11-26  tenExchange, lemonbets, hublibook
+//   read from a user's own Settings  betexch, bsf111, tigerbet24, jeetoyaaro
+//
+// Deliberately absent:
+//   allPanel       'gameball' or 'gameballAntiBot' depending on whether the
+//                  user's sites check event.isTrusted - genuinely per-user
+//   lordsExchange  gameBallLordsExch looks right by name but is unverified
+//   hidden tiles   nothing renders them, so nothing would read the default
+export const DEFAULT_SELECTOR_KEYS: Partial<Record<TypeKey, string>> = {
+  sunexch: 'sunexch',
+  playsta: 'playsta',
+  parker789: 'parker789',
+  tenExchange: 'tenexch',
+  lemonbets: 'gameball',
+  hublibook: 'gameball',
+  betexch: 'betexch',
+  bsf111: 'bsf111',
+  tigerbet24: 'gameball',
+  jeetoyaaro: 'gameball',
+};
+
 export const TYPE_TILES: TypeTile[] = [
   { key: 'allPanel',      label: 'All Panel',  color: '#2ec4b6', visible: true  },
   { key: 'lordsExchange', label: 'Lords Exch', color: '#e8457c', visible: true  },
