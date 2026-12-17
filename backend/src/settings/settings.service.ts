@@ -1,12 +1,16 @@
 import { UserSettingsModel } from './settings.model';
 import { UpdateSettingsInput } from './settings.validation';
 import { logActivity } from '../logs/activityLog.service';
+import { DEFAULT_SELECTOR_KEYS } from '../config/types';
 
 const DEFAULT_SETTINGS = {
   defaultStake: 0,
   direction: 'up' as const,
   game: 'ball' as const,
-  selectorKeys: {},
+  // A new user starts with the known key for each Type rather than empty
+  // boxes. The Selector Key is a developer constant, not something a user
+  // can be expected to know, and a blank one silently skips every bet.
+  selectorKeys: { ...DEFAULT_SELECTOR_KEYS },
 };
 
 export const getSettings = async (userId: string) => {

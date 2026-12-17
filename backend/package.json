@@ -11,7 +11,8 @@
     "migrate:urls": "ts-node src/migrate-add-urls.ts",
     "migrate:settings": "ts-node src/migrate-settings.ts",
     "seed:users": "ts-node src/seed-users.ts",
-    "migrate:typekeys": "ts-node src/migrate-type-keys.ts"
+    "migrate:typekeys": "ts-node src/migrate-type-keys.ts",
+    "seed:selectorkeys": "ts-node src/migrate-seed-selector-keys.ts"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
