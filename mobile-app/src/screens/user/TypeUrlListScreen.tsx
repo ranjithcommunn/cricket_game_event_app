@@ -1,9 +1,10 @@
 import React from 'react';
 import { View, StyleSheet, FlatList, TouchableOpacity } from 'react-native';
-import { Text, ActivityIndicator } from 'react-native-paper';
+import { Text, ActivityIndicator, Button } from 'react-native-paper';
 import { LinearGradient } from 'expo-linear-gradient';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { HomeStackParamList } from '../../navigation/types';
+import { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
+import { HomeStackParamList, UserTabParamList } from '../../navigation/types';
 import { useUrlsQuery } from '../../api/urlsApi';
 import { colors, gradients, radius, spacing, typography, shadow } from '../../theme/tokens';
 
@@ -14,6 +15,14 @@ const TypeUrlListScreen: React.FC<Props> = ({ route, navigation }) => {
   const { data: urls, isLoading } = useUrlsQuery();
 
   const filtered = (urls ?? []).filter((u) => u.type === type);
+
+  // Jump straight to Add URL with this Type already selected. Add URL is a
+  // sibling tab rather than a screen in this stack, so it is reached through
+  // the parent navigator.
+  const addUrlForThisType = () =>
+    navigation
+      .getParent<BottomTabNavigationProp<UserTabParamList>>()
+      ?.navigate('AddUrlTab', { type });
 
   if (isLoading) {
     return (
@@ -38,7 +47,9 @@ const TypeUrlListScreen: React.FC<Props> = ({ route, navigation }) => {
          */
         <View style={styles.emptyWrap}>
           <Text style={styles.empty}>No URLs saved under this Type yet.</Text>
-          <Text style={styles.emptyHint}>Add one from the Add URL tab.</Text>
+          <Button mode="contained" onPress={addUrlForThisType} style={styles.addButton} icon="link-plus">
+            Add a {label} URL
+          </Button>
         </View>
       ) : (
         <FlatList
@@ -57,6 +68,13 @@ const TypeUrlListScreen: React.FC<Props> = ({ route, navigation }) => {
           // guessing a height that would be wrong on other devices.
           contentInsetAdjustmentBehavior="automatic"
           contentContainerStyle={styles.listContent}
+          // Adding another URL for this Type should not mean leaving the
+          // screen and picking the Type again.
+          ListFooterComponent={
+            <Button mode="outlined" onPress={addUrlForThisType} style={styles.addButton} icon="link-plus">
+              Add another {label} URL
+            </Button>
+          }
           renderItem={({ item }) => (
             <TouchableOpacity
               activeOpacity={0.8}
@@ -78,7 +96,7 @@ const styles = StyleSheet.create({
   heading: { ...typography.title, fontSize: 17, marginBottom: spacing.lg },
   emptyWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingBottom: spacing.xxxl },
   empty: { ...typography.body, color: colors.textSecondary, textAlign: 'center' },
-  emptyHint: { ...typography.caption, color: colors.textMuted, textAlign: 'center', marginTop: spacing.xs },
+  addButton: { marginTop: spacing.lg, alignSelf: 'center' },
   listContent: { paddingBottom: spacing.xxl, paddingTop: spacing.lg },
   urlCard: {
     backgroundColor: colors.surface,

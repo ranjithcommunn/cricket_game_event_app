@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, StyleSheet, FlatList, TouchableOpacity, useWindowDimensions, Modal, Pressable } from 'react-native';
 import { Text, TextInput, Button, IconButton, ActivityIndicator, Snackbar } from 'react-native-paper';
 import { LinearGradient } from 'expo-linear-gradient';
+import { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
+import { UserTabParamList } from '../../navigation/types';
 import { TYPE_TILES, TypeKey } from '../../config/types';
 import { useCreateUrlMutation, useDeleteUrlMutation, useUpdateUrlMutation, useUrlsQuery } from '../../api/urlsApi';
 import { colors, gradients, radius, spacing, typography, shadow } from '../../theme/tokens';
@@ -13,7 +15,12 @@ import { colors, gradients, radius, spacing, typography, shadow } from '../../th
 // saved against a hidden type keeps showing its real name.
 const VISIBLE_TILES = TYPE_TILES.filter((tile) => tile.visible);
 
-const AddUrlScreen: React.FC = () => {
+type Props = BottomTabScreenProps<UserTabParamList, 'AddUrlTab'>;
+
+const AddUrlScreen: React.FC<Props> = ({ route }) => {
+  // Arriving from a Type's URL list, that Type is already the one the user
+  // means - picking it again from a twelve-item list is pure friction.
+  const presetType = route.params?.type;
   // Cap the picker at 60% of the viewport. The list itself scrolls, so this
   // only decides how much of the screen it takes, not how many types fit.
   const { height: windowHeight } = useWindowDimensions();
@@ -24,8 +31,15 @@ const AddUrlScreen: React.FC = () => {
   const updateMutation = useUpdateUrlMutation();
   const deleteMutation = useDeleteUrlMutation();
 
-  const [type, setType] = useState<TypeKey>(VISIBLE_TILES[0].key);
+  const [type, setType] = useState<TypeKey>(presetType ?? VISIBLE_TILES[0].key);
   const [url, setUrl] = useState('');
+
+  // The tab stays mounted once visited, so initial state alone would ignore
+  // a Type sent on a later visit - the picker would keep showing whichever
+  // one happened to be chosen first.
+  useEffect(() => {
+    if (presetType) setType(presetType);
+  }, [presetType]);
   const [menuVisible, setMenuVisible] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
