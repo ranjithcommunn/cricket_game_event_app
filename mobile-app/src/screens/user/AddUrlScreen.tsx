@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { View, StyleSheet, FlatList, TouchableOpacity, useWindowDimensions } from 'react-native';
-import { Text, TextInput, Button, Menu, IconButton, ActivityIndicator, Snackbar } from 'react-native-paper';
+import { View, StyleSheet, FlatList, TouchableOpacity, useWindowDimensions, Modal, Pressable } from 'react-native';
+import { Text, TextInput, Button, IconButton, ActivityIndicator, Snackbar } from 'react-native-paper';
 import { LinearGradient } from 'expo-linear-gradient';
 import { TYPE_TILES, TypeKey } from '../../config/types';
 import { useCreateUrlMutation, useDeleteUrlMutation, useUpdateUrlMutation, useUrlsQuery } from '../../api/urlsApi';
@@ -14,10 +14,10 @@ import { colors, gradients, radius, spacing, typography, shadow } from '../../th
 const VISIBLE_TILES = TYPE_TILES.filter((tile) => tile.visible);
 
 const AddUrlScreen: React.FC = () => {
-  // Cap the type menu at half the viewport so it never runs off a short
-  // screen; Paper scrolls the overflow.
+  // Cap the picker at 60% of the viewport. The list itself scrolls, so this
+  // only decides how much of the screen it takes, not how many types fit.
   const { height: windowHeight } = useWindowDimensions();
-  const menuMaxHeight = Math.min(windowHeight * 0.5, 380);
+  const pickerMaxHeight = windowHeight * 0.6;
 
   const { data: urls } = useUrlsQuery();
   const createMutation = useCreateUrlMutation();
@@ -121,27 +121,59 @@ const AddUrlScreen: React.FC = () => {
           )}
         </View>
         {isEditing && <Text style={styles.label}>Type</Text>}
-        <Menu
-          visible={menuVisible}
-          onDismiss={() => setMenuVisible(false)}
-          contentStyle={[styles.menuContent, { maxHeight: menuMaxHeight }]}
-          anchor={
-            <Button mode="outlined" onPress={() => setMenuVisible(true)} style={styles.dropdown}>
-              {selectedLabel}
-            </Button>
-          }
+        {/*
+          * A Modal with its own FlatList, not Paper's Menu.
+          *
+          * Menu caps its surface through contentStyle but does not clip what
+          * overflows, so past about eight types the extra rows rendered
+          * outside the panel and over the page behind it. Raising the cap
+          * only moved where it broke. With twelve types and more coming, a
+          * list that genuinely scrolls is the fix.
+          */}
+        <Button
+          mode="outlined"
+          onPress={() => setMenuVisible(true)}
+          style={styles.dropdown}
+          contentStyle={styles.dropdownContent}
+          icon="chevron-down"
         >
-          {VISIBLE_TILES.map((tile) => (
-            <Menu.Item
-              key={tile.key}
-              title={tile.label}
-              onPress={() => {
-                setType(tile.key);
-                setMenuVisible(false);
-              }}
-            />
-          ))}
-        </Menu>
+          {selectedLabel}
+        </Button>
+
+        <Modal
+          visible={menuVisible}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setMenuVisible(false)}
+        >
+          {/* Tapping anywhere off the sheet closes it, as a dropdown should. */}
+          <Pressable style={styles.pickerBackdrop} onPress={() => setMenuVisible(false)}>
+            <Pressable style={[styles.pickerSheet, { maxHeight: pickerMaxHeight }]}>
+              <Text style={styles.pickerTitle}>Select Type</Text>
+              <FlatList
+                data={VISIBLE_TILES}
+                keyExtractor={(tile) => tile.key}
+                renderItem={({ item }) => {
+                  const selected = item.key === type;
+                  return (
+                    <TouchableOpacity
+                      style={[styles.pickerRow, selected && styles.pickerRowSelected]}
+                      onPress={() => {
+                        setType(item.key);
+                        setMenuVisible(false);
+                      }}
+                    >
+                      <View style={[styles.pickerDot, { backgroundColor: item.color }]} />
+                      <Text style={[styles.pickerLabel, selected && styles.pickerLabelSelected]}>
+                        {item.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                }}
+              />
+            </Pressable>
+          </Pressable>
+        </Modal>
 
         <Text style={styles.label}>URL</Text>
         <TextInput
@@ -229,7 +261,36 @@ const styles = StyleSheet.create({
   label: { ...typography.caption, marginBottom: spacing.sm, marginTop: spacing.sm },
   sectionHeading: { ...typography.title, fontSize: 16, marginBottom: spacing.md, marginLeft: spacing.xs },
   dropdown: { alignSelf: 'flex-start', borderColor: colors.border },
-  menuContent: { backgroundColor: colors.surfaceRaised, borderRadius: radius.sm },
+  dropdownContent: { flexDirection: 'row-reverse', justifyContent: 'space-between' },
+  pickerBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    justifyContent: 'center',
+    padding: spacing.lg,
+  },
+  pickerSheet: {
+    backgroundColor: colors.surfaceRaised,
+    borderRadius: radius.lg,
+    paddingVertical: spacing.sm,
+    overflow: 'hidden',
+  },
+  pickerTitle: {
+    ...typography.caption,
+    color: colors.textMuted,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.xs,
+  },
+  pickerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.lg,
+  },
+  pickerRowSelected: { backgroundColor: colors.surface },
+  pickerDot: { width: 10, height: 10, borderRadius: 5, marginRight: spacing.md },
+  pickerLabel: { ...typography.body, color: colors.textPrimary },
+  pickerLabelSelected: { fontWeight: '700' },
   input: { marginBottom: spacing.xs, backgroundColor: colors.surfaceRaised },
   inputOutline: { borderRadius: radius.sm, borderColor: colors.border },
   error: { color: colors.danger, marginTop: spacing.sm },
