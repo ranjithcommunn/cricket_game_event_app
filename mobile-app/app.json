@@ -32,7 +32,10 @@
     "extra": {
       "serverUrl": "https://unityhub.thecode18.com",
       "eas": {
-        "projectId": "6f0badb7-b6e6-4bcc-9ae6-add42f3cf913"
+        "projectId": "5e40851b-2efc-433c-98a6-18f845970cb2"
+      },
+      "expo-status-bar": {
+        "style": "light"
       }
     },
     "plugins": [
@@ -54,6 +57,6 @@
       ],
       "expo-font"
     ],
-    "owner": "communn"
+    "owner": "unitedhub"
   }
 }
