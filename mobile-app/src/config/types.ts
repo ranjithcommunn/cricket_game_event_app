@@ -15,6 +15,7 @@ export const TYPE_KEYS = [
   'tigerbet24',
   'jeetoyaaro',
   'sunexch',
+  'playsta',
 ] as const;
 
 export type TypeKey = (typeof TYPE_KEYS)[number];
@@ -60,4 +61,5 @@ export const TYPE_TILES: TypeTile[] = [
   { key: 'tigerbet24',   label: 'TigerBet24', color: '#ff6b35', visible: true  },
   { key: 'jeetoyaaro',  label: 'JeetoYaaro', color: '#7b2d8b', visible: true  },
   { key: 'sunexch',      label: 'Sun Exch',   color: '#b3001b', visible: true  }, // sunexch.com
+  { key: 'playsta',      label: 'Playsta',    color: '#84cc16', visible: true  }, // playsta.com
 ];

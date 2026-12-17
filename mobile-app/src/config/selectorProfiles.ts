@@ -610,6 +610,33 @@ export const SELECTOR_PROFILE_REGISTRY: Record<string, SelectorProfile> = {
    * disabled until a stake is entered, and the click script clears that
    * before clicking, which is correct since the amount is filled first.
    */
+  playsta: {
+    // playsta.com - Angular. Unlike sunexch, BOTH inputs in this slip are
+    // type="number", so the type alone cannot tell them apart:
+    //
+    //   .spin       input[placeholder="Rate"]    <- odds, ships disabled
+    //   .custom-btn input[placeholder="Custom"]  <- the stake
+    //
+    // :not([disabled]) is the discriminator, with the container as a second
+    // guard. Getting this wrong writes the stake into the odds box, which is
+    // exactly the tenexch failure.
+    //
+    // Nothing may reference _ngcontent-ng-* - Angular build hashes, they
+    // change on every release of theirs.
+    amountSelectors: [
+      '.bet-cont .custom-btn input[type="number"]:not([disabled])',
+      '.bet-cont input[placeholder="Custom"]',
+      '.bet-input-container .custom-btn input',
+    ],
+    // One slip, one submit; the side was chosen by tapping the back or lay
+    // price to open it. Scoped to .bet-cont, and .btn-bet is specific enough
+    // to miss the neighbours: Cancel is a bare button.btn, and the min/max/
+    // all-in/clear row is button.prder-price. The stake chips are anchors,
+    // not buttons, so they cannot match either.
+    upButtonSelectors: ['.bet-cont button.btn-bet'],
+    downButtonSelectors: ['.bet-cont button.btn-bet'],
+  },
+
   sunexch: {
     // sunexch.com — Angular. The slip holds two inputs: Odds is type="text"
     // and readonly (min 1.01, max 999.99), Stake is type="number". Matching
